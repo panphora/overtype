@@ -8,7 +8,7 @@ import {
 } from './helpers/dom.js';
 
 const allowedTags = new Set([
-  'A', 'CODE', 'DEL', 'DIV', 'EM', 'H1', 'H2', 'H3',
+  'A', 'CODE', 'DEL', 'DIV', 'EM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
   'LI', 'OL', 'PRE', 'SPAN', 'STRONG', 'UL'
 ]);
 

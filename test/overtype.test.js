@@ -52,7 +52,8 @@ console.log('\n📝 Parser Tests\n');
     { input: '# Title', expected: '<div><h1><span class="syntax-marker"># </span>Title</h1></div>' },
     { input: '## Subtitle', expected: '<div><h2><span class="syntax-marker">## </span>Subtitle</h2></div>' },
     { input: '### Section', expected: '<div><h3><span class="syntax-marker">### </span>Section</h3></div>' },
-    { input: '#### Too Deep', expected: '<div>#### Too Deep</div>' }
+    { input: '#### Subsection', expected: '<div><h4><span class="syntax-marker">#### </span>Subsection</h4></div>' },
+    { input: '####### Too Deep', expected: '<div>####### Too Deep</div>' }
   ];
   
   tests.forEach(test => {

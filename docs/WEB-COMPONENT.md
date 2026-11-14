@@ -6,7 +6,7 @@ OverType provides a fully-featured native Web Component `<overtype-editor>` with
 
 - **🛡️ Complete style isolation**: Shadow DOM prevents CSS conflicts with host page
 - **📝 Declarative API**: Configure via HTML attributes, zero JavaScript required
-- **🔄 Reactive attributes**: All 15 attributes update the editor in real-time
+- **🔄 Reactive attributes**: All 18 attributes update the editor in real-time
 - **🌐 Framework-agnostic**: Native Web Component works with any framework or vanilla JS
 - **🎨 Built-in themes**: Solar (light) and Cave (dark) with perfect visual consistency
 - **📱 Mobile-optimized**: Native mobile keyboards, selections, and gestures
@@ -81,7 +81,7 @@ Notes:
 - When the `value` attribute is not present, the component uses its element `textContent` as the initial value.
 - Only values you author are decoded. Text the user types is kept as typed, so a literal `\\n` in a code sample stays two characters, even when the component rebuilds (toolbar, show-stats or auto-resize changes) or the element is moved or remounted.
 
-## HTML Attributes (15 reactive attributes)
+## HTML Attributes (18 reactive attributes)
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -100,6 +100,9 @@ Notes:
 | `autofocus` | boolean | false | Auto focus on connection |
 | `readonly` | boolean | false | Read-only mode (disables editing) |
 | `smart-lists` | boolean | true | Smart list continuation on Enter |
+| `link-paste` | boolean | true | Paste a URL over selected text to make a link (`link-paste="false"` turns it off) |
+| `spellcheck` | boolean | false | Browser spellcheck |
+| `dir` | string | 'ltr' | Writing direction: `ltr`, `rtl`, or `auto` to follow the page around the element. Unlike HTML's own `dir="auto"`, `auto` does not look at the text |
 
 ## JavaScript API (complete custom element methods)
 

@@ -15,7 +15,7 @@ const DEFAULT_PLACEHOLDER = 'Start typing...';
 const OBSERVED_ATTRIBUTES = [
   'value', 'theme', 'toolbar', 'height', 'min-height', 'max-height', 
   'placeholder', 'font-size', 'line-height', 'padding', 'auto-resize', 
-  'autofocus', 'show-stats', 'smart-lists', 'readonly', 'spellcheck'
+  'autofocus', 'show-stats', 'smart-lists', 'link-paste', 'readonly', 'spellcheck', 'dir'
 ];
 
 /**
@@ -241,6 +241,12 @@ class OverTypeEditor extends HTMLElement {
       .overtype-container {
         height: 100% !important;
       }
+
+      /* dir="auto" follows the page around the element. Without this rule the browser
+         would pick the element's direction from the first letters of its own text. */
+      :host([dir="auto"]) {
+        direction: inherit !important;
+      }
     `;
 
     this._styleVersion += 1;
@@ -280,6 +286,7 @@ class OverTypeEditor extends HTMLElement {
       autoResize: this.hasAttribute('auto-resize'),
       showStats: this.hasAttribute('show-stats'),
       smartLists: !this.hasAttribute('smart-lists') || this.getAttribute('smart-lists') !== 'false',
+      linkPaste: this.getAttribute('link-paste') !== 'false',
       spellcheck: this.hasAttribute('spellcheck') && this.getAttribute('spellcheck') !== 'false',
       onChange: this._handleChange,
       onKeydown: this._handleKeydown,
@@ -301,6 +308,9 @@ class OverTypeEditor extends HTMLElement {
 
     const maxHeight = this.getAttribute('max-height');
     if (maxHeight) options.maxHeight = maxHeight;
+
+    const dir = this.getAttribute('dir');
+    if (dir) options.dir = dir;
 
     return options;
   }
@@ -407,6 +417,20 @@ class OverTypeEditor extends HTMLElement {
         const newSmartLists = !this.hasAttribute('smart-lists') || this.getAttribute('smart-lists') !== 'false';
         if (!!this._editor.options.smartLists === !!newSmartLists) return;
         this._reinitializeEditor();
+        break;
+      }
+
+      case 'link-paste': {
+        const linkPaste = this.getAttribute('link-paste') !== 'false';
+        if (this._editor.options.linkPaste === linkPaste) return;
+        this._editor.reinit({ linkPaste });
+        break;
+      }
+
+      case 'dir': {
+        const dir = this.getAttribute('dir') || 'ltr';
+        if (this._editor.options.dir === dir) return;
+        this._editor.reinit({ dir });
         break;
       }
 

@@ -1,6 +1,6 @@
 // Test file to verify TypeScript definitions work correctly
 // Run: npx tsc --noEmit test-types.ts
-import OverType, { Theme, Options, Stats, OverType as OverTypeInstance } from '../src/overtype';
+import OverType, { Theme, Options, Stats, Labels, OverType as OverTypeInstance, toolbarButtons, markdownActions } from '../src/overtype';
 
 // Test basic initialization - constructor returns array
 const editors1: OverTypeInstance[] = new OverType('#editor');
@@ -157,5 +157,53 @@ const [restricted] = new OverType('#restricted', {
 restricted.setCustomSyntax((html: string) => html);
 restricted.setCustomSyntax(false);
 OverType.setCustomSyntax(null);
+
+// Test autoResize heights: pixels, CSS lengths, and null for no limit
+const [resizing] = new OverType('#resizing', { autoResize: true, minHeight: 120, maxHeight: '60vh' });
+resizing.reinit({ minHeight: null, maxHeight: null });
+resizing.reinit({ minHeight: '10em', maxHeight: 400 });
+
+// Test strikethrough and heading 4 to 6: buttons an app adds itself, actions, disable names, theme colors
+const [deepHeadings] = new OverType('#deep-headings', {
+  toolbar: true,
+  toolbarButtons: [
+    toolbarButtons.strikethrough,
+    toolbarButtons.separator,
+    toolbarButtons.h4,
+    toolbarButtons.h5,
+    toolbarButtons.h6,
+    toolbarButtons.outdent,
+    toolbarButtons.indent
+  ],
+  disable: ['h4', 'h5', 'h6'],
+  theme: { name: 'deep', colors: { h3: '#3d8a51', h4: '#0d3b66', h5: '#0d3b66', h6: '#0d3b66' }, previewColors: { h4: 'inherit', h6: 'inherit' } }
+});
+markdownActions.toggleStrikethrough(deepHeadings.textarea);
+markdownActions.toggleH4(deepHeadings.textarea);
+markdownActions.toggleH5(deepHeadings.textarea);
+markdownActions.toggleH6(deepHeadings.textarea);
+deepHeadings.performAction('toggleStrikethrough');
+
+// Test labels: any part can be left out, and the English defaults can be read
+const french: Labels = {
+  toolbar: 'Mise en forme',
+  viewModes: { preview: 'Aperçu' },
+  buttons: { bold: 'Gras', save: 'Enregistrer' }
+};
+const [translated] = new OverType('#translated', { toolbar: true, labels: french });
+translated.reinit({ labels: { buttons: { ...OverType.defaultLabels.buttons, italic: 'Italique' } } });
+translated.reinit({ labels: null });
+const englishBold: string = OverType.defaultLabels.buttons.bold;
+const englishPreview: string = OverType.defaultLabels.viewModes.preview;
+const englishToolbar: string = OverType.defaultLabels.toolbar;
+
+// Test writing direction
+const [rightToLeft] = new OverType('#rtl', { dir: 'rtl' });
+rightToLeft.reinit({ dir: 'auto' });
+const leftToRight: Options['dir'] = 'ltr';
+
+// Test link paste
+const [pasting] = new OverType('#pasting', { linkPaste: false });
+pasting.reinit({ linkPaste: true });
 
 console.log('TypeScript definitions test completed successfully!');

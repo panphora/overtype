@@ -277,6 +277,52 @@ console.log('━'.repeat(50));
   editor.destroy();
 })();
 
+console.log('\n🙈 Decorative icons\n');
+
+function isDecorative(icon) {
+  return icon.getAttribute('aria-hidden') === 'true' && icon.getAttribute('focusable') === 'false';
+}
+
+(() => {
+  const editor = createEditor({ fileUpload: { enabled: true, onInsertFile: async () => '' } });
+  const buttons = getToolbarButtons(editor);
+  const withoutIcon = buttons.filter(button => button.querySelectorAll('svg').length !== 1);
+  const exposed = buttons.filter(button => !Array.from(button.querySelectorAll('svg')).every(isDecorative));
+
+  assert(buttons.length === 15 && withoutIcon.length === 0, 'Every built-in button holds one SVG icon', `${buttons.length} buttons, without one icon: ${withoutIcon.map(button => button.dataset.button).join(', ')}`);
+  assert(exposed.length === 0, 'Built-in icons are hidden from assistive technology', `Exposed: ${exposed.map(button => button.dataset.button).join(', ')}`);
+  assert(buttons.every(button => button.getAttribute('aria-label')), 'Buttons with hidden icons keep an accessible name', 'Expected an aria-label on every button');
+  assert(!editor.toolbar.container.hasAttribute('aria-hidden') && buttons.every(button => !button.hasAttribute('aria-hidden')), 'Only the icons are hidden, not the buttons', 'Expected no aria-hidden on the toolbar or its buttons');
+
+  editor.destroy();
+})();
+
+(() => {
+  const editor = createEditor({
+    toolbarButtons: [
+      { name: 'plain', title: 'Plain', icon: '<svg viewBox="0 0 18 18"><title>Decoration</title><path d="M2 2h14"></path></svg>', action: () => {} },
+      { name: 'labelled', title: 'Labelled', icon: '<svg role="img" aria-hidden="false" focusable="true" aria-label="Loud icon"></svg>', action: () => {} },
+      { name: 'wrapped', title: 'Wrapped', icon: '<span class="icon-box"><svg><svg></svg></svg></span>', action: () => {} },
+      { name: 'unsafe', title: 'Unsafe', icon: '<svg onload="window.__iconRan = true"><script>window.__iconRan = true</script></svg>', action: () => {} },
+      { name: 'text', title: 'Text', icon: '<span>T</span>', action: () => {} },
+      { name: 'bare', title: 'Bare', action: () => {} }
+    ]
+  });
+  const { plain, labelled, wrapped, unsafe, text, bare } = editor.toolbar.buttons;
+
+  assert(isDecorative(plain.querySelector('svg')), 'A custom button icon is hidden from assistive technology', plain.innerHTML);
+  assert(isDecorative(labelled.querySelector('svg')), 'A custom icon that asks to be exposed is still hidden', labelled.innerHTML);
+  assert(Array.from(wrapped.querySelectorAll('svg')).length === 2 && Array.from(wrapped.querySelectorAll('svg')).every(isDecorative), 'Wrapped and nested SVGs are hidden', wrapped.innerHTML);
+  assert(isDecorative(unsafe.querySelector('svg')) && !unsafe.innerHTML.includes('onload') && !unsafe.querySelector('script') && window.__iconRan !== true, 'A sanitized icon is hidden and stays sanitized', unsafe.innerHTML);
+  assert(text.innerHTML === '<span>T</span>' && bare.innerHTML === '', 'Icons that are not SVG are left as written', `${text.innerHTML} | ${bare.innerHTML}`);
+  assert(plain.getAttribute('aria-label') === 'Plain' && bare.getAttribute('aria-label') === 'Bare', 'Custom buttons keep their accessible name', `${plain.getAttribute('aria-label')} | ${bare.getAttribute('aria-label')}`);
+
+  editor.reinit({ toolbarButtons: [{ name: 'rebuilt', title: 'Rebuilt', icon: '<svg></svg>', action: () => {} }] });
+  assert(isDecorative(editor.toolbar.buttons.rebuilt.querySelector('svg')), 'A toolbar rebuilt by reinit hides its icons', editor.toolbar.buttons.rebuilt.innerHTML);
+
+  editor.destroy();
+})();
+
 console.log('\n⌨️ Shortcut tooltips\n');
 
 function withPlatform(platform, run) {

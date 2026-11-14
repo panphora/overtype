@@ -157,6 +157,24 @@ export interface Stats {
 }
 
 /**
+ * Toolbar words in another language. Every word left out stays English.
+ */
+export interface Labels {
+  toolbar?: string;  // The toolbar's accessible name
+  viewModes?: { normal?: string; plain?: string; preview?: string };  // The items of the view mode menu
+  buttons?: Record<string, string>;  // Button titles by button name, custom buttons too. buttons.viewMode also names the view mode menu
+}
+
+/**
+ * The toolbar's English words: OverType.defaultLabels
+ */
+export interface DefaultLabels {
+  readonly toolbar: string;
+  readonly viewModes: { readonly normal: string; readonly plain: string; readonly preview: string };
+  readonly buttons: Readonly<Record<string, string>>;  // The built-in buttons' titles by button name
+}
+
+/**
  * Toolbar button definition
  */
 export interface ToolbarButton {
@@ -203,6 +221,7 @@ export interface Options {
   fontFamily?: string;
   proportional?: boolean;
   padding?: string;
+  dir?: 'ltr' | 'rtl' | 'auto';  // Writing direction; 'auto' follows the page around the editor (default: 'ltr')
 
   // Mobile responsive
   mobile?: MobileOptions;
@@ -213,8 +232,8 @@ export interface Options {
   // Behavior
   autofocus?: boolean;
   autoResize?: boolean;      // v1.1.2+ Auto-expand height with content
-  minHeight?: string;         // v1.1.2+ Minimum height for autoResize mode
-  maxHeight?: string | null;  // v1.1.2+ Maximum height for autoResize mode
+  minHeight?: string | number | null;  // v1.1.2+ Minimum height for autoResize mode: pixels, or a length in px, rem, em, vh, vw, vmin or vmax (null = no minimum)
+  maxHeight?: string | number | null;  // v1.1.2+ Maximum height for autoResize mode, same units (null = unlimited)
   placeholder?: string;
   value?: string;
 
@@ -223,14 +242,16 @@ export interface Options {
   showStats?: boolean;
   toolbar?: boolean;
   toolbarButtons?: ToolbarButton[];  // Custom toolbar button configuration
+  labels?: Labels | null;     // Toolbar words in another language (null = English)
   smartLists?: boolean;       // v1.2.3+ Smart list continuation
+  linkPaste?: boolean;        // Paste a URL over selected text to make a link (default: true)
   clickToToggleTasks?: boolean;  // Click inside a rendered task's brackets to toggle its state (default: false)
   spellcheck?: boolean;       // Browser spellcheck (default: false)
   persist?: boolean;          // Save only container, wrapper and textarea in a ClayJS self-saving page (default: false)
   statsFormatter?: (stats: Stats) => string;
   codeHighlighter?: ((code: string, language: string) => string) | null;  // Per-instance code highlighter
   customSyntax?: ((html: string) => string) | false | null;  // Per-instance custom syntax; false skips the global processor
-  disable?: Array<'h1' | 'h2' | 'h3' | 'headings' | 'lists' | 'tasks' | 'blockquote' | 'code' | 'hr'>;  // Line-level features to render as plain text
+  disable?: Array<'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'headings' | 'lists' | 'tasks' | 'blockquote' | 'code' | 'hr'>;  // Line-level features to render as plain text
   transformLinkUrl?: ((url: string) => string) | null;  // Transform URLs shown/opened in the link tooltip
   linkActions?: { pattern: RegExp; label: (match: RegExpMatchArray) => string | null | undefined | false; onClick: (match: RegExpMatchArray, editor: OverTypeInstance) => void }[] | null;  // Show the link tooltip for custom text patterns
 
@@ -271,6 +292,7 @@ export interface OverTypeConstructor {
   };
   MarkdownParser: any;
   ShortcutsManager: any;
+  defaultLabels: DefaultLabels;
   init(target: string | Element | NodeList | Element[], options?: Options): OverTypeInstance[];
   initFromData(target: string | Element | NodeList | Element[], defaults?: Options): OverTypeInstance[];
   getInstance(target: string | Element | NodeList | Element[]): OverTypeInstance | null;
@@ -348,6 +370,7 @@ export default OverType;
 export const markdownActions: {
   toggleBold(textarea: HTMLTextAreaElement): void;
   toggleItalic(textarea: HTMLTextAreaElement): void;
+  toggleStrikethrough(textarea: HTMLTextAreaElement): void;
   toggleCode(textarea: HTMLTextAreaElement): void;
   insertLink(textarea: HTMLTextAreaElement, options?: { url?: string; text?: string }): void;
   toggleBulletList(textarea: HTMLTextAreaElement): void;
@@ -358,6 +381,9 @@ export const markdownActions: {
   toggleH1(textarea: HTMLTextAreaElement): void;
   toggleH2(textarea: HTMLTextAreaElement): void;
   toggleH3(textarea: HTMLTextAreaElement): void;
+  toggleH4(textarea: HTMLTextAreaElement): void;
+  toggleH5(textarea: HTMLTextAreaElement): void;
+  toggleH6(textarea: HTMLTextAreaElement): void;
   getActiveFormats(textarea: HTMLTextAreaElement): string[];
   hasFormat(textarea: HTMLTextAreaElement, format: string): boolean;
   expandSelection(textarea: HTMLTextAreaElement, options?: object): void;
@@ -370,15 +396,21 @@ export const markdownActions: {
 export const toolbarButtons: {
   bold: ToolbarButton;
   italic: ToolbarButton;
+  strikethrough: ToolbarButton;
   code: ToolbarButton;
   separator: ToolbarButton;
   link: ToolbarButton;
   h1: ToolbarButton;
   h2: ToolbarButton;
   h3: ToolbarButton;
+  h4: ToolbarButton;
+  h5: ToolbarButton;
+  h6: ToolbarButton;
   bulletList: ToolbarButton;
   orderedList: ToolbarButton;
   taskList: ToolbarButton;
+  outdent: ToolbarButton;
+  indent: ToolbarButton;
   quote: ToolbarButton;
   upload: ToolbarButton;
   viewMode: ToolbarButton;

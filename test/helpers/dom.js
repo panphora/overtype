@@ -31,7 +31,7 @@ export function visibleLineText(html, sourceLine) {
 export function extractVisualLines(html) {
   const root = rootFromHtml(html);
   const lines = [];
-  const blockTags = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'UL', 'OL', 'LI']);
+  const blockTags = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI']);
 
   function processNode(node) {
     if (node.nodeType === 3) {

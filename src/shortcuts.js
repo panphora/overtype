@@ -3,7 +3,7 @@
  * Delegates to editor.performAction for consistent behavior
  */
 
-function isMacPlatform() {
+export function isMacPlatform() {
   return navigator.platform.toLowerCase().includes('mac');
 }
 

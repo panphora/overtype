@@ -5,12 +5,13 @@
  */
 
 import { MarkdownParser } from './parser.js';
-import { ShortcutsManager } from './shortcuts.js';
+import { ShortcutsManager, isMacPlatform } from './shortcuts.js';
 import { generateStyles, styleDefaults } from './styles.js';
 import { getTheme, mergeTheme, solar, themeToCSSVars, resolveAutoTheme } from './themes.js';
 import { Toolbar } from './toolbar.js';
 import { LinkTooltip } from './link-tooltip.js';
 import { defaultToolbarButtons, toolbarButtons as builtinToolbarButtons } from './toolbar-buttons.js';
+import { defaultLabels, resolveLabels } from './labels.js';
 import { scanFenceOpen, scanFenceClose } from './block-scanner.js';
 
 let _isSafariCache;
@@ -66,11 +67,39 @@ function normalizeButtons(buttons) {
   }));
 }
 
+/**
+ * Read the dir option
+ * @param {*} dir
+ * @returns {'ltr'|'rtl'|'auto'} 'ltr' for anything that is not 'rtl' or 'auto'
+ */
+function writingDirection(dir) {
+  const value = String(dir).trim().toLowerCase();
+  return value === 'rtl' || value === 'auto' ? value : 'ltr';
+}
+
+// The lengths autoResize can convert to pixels for minHeight and maxHeight
+const HEIGHT_LIMIT_PATTERN = /^\s*(\d+\.?\d*|\.\d+)\s*(px|rem|em|vh|vw|vmin|vmax)?\s*$/i;
+const warnedHeightLimits = new Set();
+
+/**
+ * Read pasted text as one absolute URL the parser links to
+ * @param {string} text
+ * @returns {string|null} The trimmed URL, or null when the text is anything else
+ */
+function singleSafeUrl(text) {
+  const url = text.trim();
+  if (/\s/.test(url) || !MarkdownParser.hasSafeProtocol(url)) return null;
+  return /^[a-z]+:\/*[^/]/i.test(url) ? url : null;
+}
+
 // Line-level feature each built-in action inserts, for the disable option
 const ACTION_FEATURES = {
   toggleH1: 'h1',
   toggleH2: 'h2',
   toggleH3: 'h3',
+  toggleH4: 'h4',
+  toggleH5: 'h5',
+  toggleH6: 'h6',
   toggleBulletList: 'lists',
   toggleNumberedList: 'lists',
   toggleTaskList: 'tasks',
@@ -234,6 +263,7 @@ class OverType {
         fontFamily: '"SF Mono", SFMono-Regular, Menlo, Monaco, "Cascadia Code", Consolas, "Roboto Mono", "Noto Sans Mono", "Droid Sans Mono", "Ubuntu Mono", "DejaVu Sans Mono", "Liberation Mono", "Courier New", Courier, monospace',
         proportional: false, // Keep letter widths the same in bold and italic, for a proportional fontFamily
         padding: '16px',
+        dir: 'ltr', // Writing direction: 'ltr', 'rtl', or 'auto' to follow the page around the editor
         
         // Mobile styles
         mobile: {
@@ -265,12 +295,14 @@ class OverType {
         showStats: false,
         toolbar: false,
         toolbarButtons: null,  // Defaults to defaultToolbarButtons if toolbar: true
+        labels: null,  // Toolbar words in another language: { toolbar, viewModes, buttons }. English fills what is left out
         statsFormatter: null,
         smartLists: true,  // Enable smart list continuation
+        linkPaste: true,  // Turn a URL pasted over selected text into a Markdown link
         clickToToggleTasks: false,
         codeHighlighter: null,  // Per-instance code highlighter
         customSyntax: null,  // Per-instance custom syntax processor (false skips the global one)
-        disable: [],  // Line-level features to render as plain text: h1, h2, h3, headings, lists, tasks, blockquote, code, hr
+        disable: [],  // Line-level features to render as plain text: h1 to h6, headings, lists, tasks, blockquote, code, hr
         italicUsesAsterisk: null,  // true writes *italic*, false writes _italic_, null matches the document
         boldUsesUnderscore: null,  // true writes __bold__, false writes **bold**, null matches the document
         bulletMarker: null,  // '-', '*' or '+'; null matches the document
@@ -585,7 +617,7 @@ class OverType {
 
       toolbarButtons = this._withoutDisabledButtons(toolbarButtons);
 
-      this.toolbar = new Toolbar(this, { toolbarButtons });
+      this.toolbar = new Toolbar(this, { toolbarButtons, labels: resolveLabels(this.options.labels) });
       this.toolbar.create();
 
 
@@ -627,8 +659,14 @@ class OverType {
      * @private
      */
     _rebuildActionsMap() {
-      // Always start with default actions (shortcuts always work regardless of toolbar config)
-      this.actionsById = buildActionsMap(defaultToolbarButtons);
+      // Always start with the built-in actions (shortcuts always work regardless of toolbar config)
+      this.actionsById = buildActionsMap([
+        ...defaultToolbarButtons,
+        builtinToolbarButtons.strikethrough,
+        builtinToolbarButtons.h4,
+        builtinToolbarButtons.h5,
+        builtinToolbarButtons.h6
+      ]);
 
       // Overlay custom toolbar actions (can add/override, but never remove core actions)
       if (this.options.toolbarButtons) {
@@ -669,12 +707,31 @@ class OverType {
     }
 
     /**
+     * Give the container, the textarea and the preview the direction from the dir option.
+     * The stylesheet reads it from the container alone, so the two text layers cannot differ.
+     * 'auto' removes the attribute: all three then take the direction of the page around the editor.
+     * @private
+     */
+    _applyDirection() {
+      const dir = writingDirection(this.options.dir);
+      [this.container, this.textarea, this.preview].forEach(element => {
+        if (dir === 'auto') {
+          element.removeAttribute('dir');
+        } else {
+          element.setAttribute('dir', dir);
+        }
+      });
+    }
+
+    /**
      * Apply options to the editor
      * @private
      */
     _applyOptions() {
       // Re-apply instance-specific CSS vars so reinit() picks up font/padding changes
       this._applyInstanceCSSVars();
+
+      this._applyDirection();
 
       // Apply autofocus
       if (this.options.autofocus) {
@@ -714,6 +771,13 @@ class OverType {
         this._initFileUpload();
       } else if (!this.options.fileUpload && this.fileUploadInitialized) {
         this._destroyFileUpload();
+      }
+
+      // Setup or remove link paste
+      if (this.options.linkPaste && !this.linkPasteInitialized) {
+        this._initLinkPaste();
+      } else if (!this.options.linkPaste && this.linkPasteInitialized) {
+        this._destroyLinkPaste();
       }
 
       // Update preview with initial content
@@ -868,6 +932,87 @@ class OverType {
       this.fileUploadInitialized = false;
     }
 
+    _initLinkPaste() {
+      this._plainPasteArmed = false;
+      this._boundHandleLinkPaste = this._handleLinkPaste.bind(this);
+      this._boundTrackPlainPaste = this._trackPlainPasteShortcut.bind(this);
+
+      this.textarea.addEventListener('paste', this._boundHandleLinkPaste);
+      this.textarea.addEventListener('keydown', this._boundTrackPlainPaste);
+      this.textarea.addEventListener('keyup', this._boundTrackPlainPaste);
+
+      this.linkPasteInitialized = true;
+    }
+
+    _destroyLinkPaste() {
+      this.textarea.removeEventListener('paste', this._boundHandleLinkPaste);
+      this.textarea.removeEventListener('keydown', this._boundTrackPlainPaste);
+      this.textarea.removeEventListener('keyup', this._boundTrackPlainPaste);
+      this._boundHandleLinkPaste = null;
+      this._boundTrackPlainPaste = null;
+      this._plainPasteArmed = false;
+      this.linkPasteInitialized = false;
+    }
+
+    /**
+     * Cmd+Shift+V on a Mac (Ctrl+Shift+V elsewhere) makes the paste it triggers a plain one.
+     * Any other key press or release clears it, so it covers one paste.
+     * @private
+     */
+    _trackPlainPasteShortcut(event) {
+      const modKey = isMacPlatform() ? event.metaKey : event.ctrlKey;
+      this._plainPasteArmed = event.type === 'keydown' && modKey && event.shiftKey &&
+        (event.key.toLowerCase() === 'v' || event.code === 'KeyV');
+    }
+
+    /**
+     * Turn a single safe URL pasted over selected text into [selected text](url).
+     * Pastes that carry files belong to the file paste handler.
+     * @private
+     */
+    _handleLinkPaste(event) {
+      const plainPaste = this._plainPasteArmed;
+      this._plainPasteArmed = false;
+      if (plainPaste || event.defaultPrevented || !this._canEditTextarea()) return;
+
+      const clipboard = event.clipboardData;
+      if (!clipboard || clipboard.files?.length) return;
+
+      const url = singleSafeUrl(clipboard.getData('text/plain') || '');
+      const target = url && this._linkPasteTarget(url);
+      if (!target) return;
+
+      event.preventDefault();
+      this._replaceRange(target.start, target.end, target.markdown);
+    }
+
+    /**
+     * Find the text a pasted URL links: the selection without its outer spaces.
+     * @private
+     * @returns {{start: number, end: number, markdown: string}|null} Null when the paste stays a normal paste
+     */
+    _linkPasteTarget(url) {
+      const { selectionStart, selectionEnd, value } = this.textarea;
+      const selected = value.slice(selectionStart, selectionEnd);
+      const text = selected.trim();
+      if (!text || singleSafeUrl(text)) return null;
+
+      const start = selectionStart + selected.indexOf(text);
+      const end = start + text.length;
+      const fences = !this._disabledFeatures().has('code');
+      const touchesLink = MarkdownParser.findRenderableLinks(value, { allowEmptyText: true, fences })
+        .some(link => link.start < end && link.end > start);
+      if (touchesLink) return null;
+
+      // Only write the link if the parser reads it back as a link to this URL. That rules out
+      // text across lines, text inside code, and brackets or parentheses that do not pair up.
+      const markdown = `[${text}](${url})`;
+      const pasted = value.slice(0, start) + markdown + value.slice(end);
+      const link = MarkdownParser.findRenderableLinks(pasted, { fences }).find(found => found.start === start);
+      const isLink = link && !link.image && link.destination.value === url;
+      return isLink ? { start, end, markdown } : null;
+    }
+
     _handleTaskClick(event) {
       if (!this.options.clickToToggleTasks || event.button !== 0 ||
           !this._canEditTextarea() || this.container.dataset.mode === 'preview') return;
@@ -921,29 +1066,41 @@ class OverType {
             const direction = textarea.selectionDirection;
             const position = offset + match[1].length;
             textarea.focus();
-            textarea.setSelectionRange(position, position + 1);
-            const replacement = match[2] === ' ' ? 'x' : ' ';
-            let inputFired = false;
-            const trackInput = () => { inputFired = true; };
-            textarea.addEventListener('input', trackInput);
-            let inserted = false;
-            try {
-              inserted = document.execCommand('insertText', false, replacement);
-            } catch (_) {
-            } finally {
-              textarea.removeEventListener('input', trackInput);
-            }
-            if (!inserted) {
-              textarea.setRangeText(replacement, position, position + 1, 'preserve');
-            }
-            if (!inputFired) {
-              textarea.dispatchEvent(new Event('input', { bubbles: true }));
-            }
+            this._replaceRange(position, position + 1, match[2] === ' ' ? 'x' : ' ');
             textarea.setSelectionRange(start, end, direction);
             return;
           }
         }
         offset += line.length + 1;
+      }
+    }
+
+    /**
+     * Replace a range of the textarea and leave the cursor after the new text.
+     * Uses execCommand to keep native undo history, falls back to setRangeText,
+     * and fires one input event either way.
+     * @private
+     */
+    _replaceRange(start, end, text) {
+      const textarea = this.textarea;
+      let inputFired = false;
+      const trackInput = () => { inputFired = true; };
+
+      textarea.setSelectionRange(start, end);
+      textarea.addEventListener('input', trackInput);
+      let inserted = false;
+      try {
+        inserted = document.execCommand('insertText', false, text);
+      } catch (_) {
+      } finally {
+        textarea.removeEventListener('input', trackInput);
+      }
+
+      if (!inserted) {
+        textarea.setRangeText(text, start, end, 'end');
+      }
+      if (!inputFired) {
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
       }
     }
 
@@ -1535,16 +1692,19 @@ class OverType {
       const toolbarNeedsRebuild = this.toolbar &&
         this.options.toolbar &&
         (toolbarButtonsChanged(prevToolbarButtons, this.options.toolbarButtons) ||
-          String(prevDisable) !== String(this.options.disable));
+          String(prevDisable) !== String(this.options.disable) ||
+          JSON.stringify(resolveLabels(this.options.labels)) !== JSON.stringify(this.toolbar.labels));
 
       // Rebuild action map in case toolbarButtons changed
       this._rebuildActionsMap();
 
       if (toolbarNeedsRebuild) {
+        const wasHidden = this.toolbar.isHidden();
         this._cleanupToolbarListeners();
         this.toolbar.destroy();
         this.toolbar = null;
         this._createToolbar();
+        if (wasHidden) this.toolbar.hide();
       }
 
       if (this.fileUploadInitialized) {
@@ -1562,6 +1722,8 @@ class OverType {
       if (this.toolbar) {
         this.toolbar.show();
       } else {
+        // Record the toolbar in the options, so the next reinit keeps it
+        this.options.toolbar = true;
         this._createToolbar();
       }
     }
@@ -1721,6 +1883,46 @@ class OverType {
     }
     
     /**
+     * Convert a minHeight or maxHeight option to pixels. Called on every height
+     * update, so vh, vw, vmin and vmax follow the window.
+     * @private
+     * @param {string|number|null} value - Pixels as a number or numeric string, or a length in px, rem, em, vh, vw, vmin or vmax
+     * @returns {number|null} Whole pixels, or null for no limit
+     */
+    _heightLimitToPx(value) {
+      if (!value) return null;
+
+      let pixels;
+      if (typeof value === 'number') {
+        pixels = value;
+      } else {
+        const match = HEIGHT_LIMIT_PATTERN.exec(String(value));
+        if (!match) {
+          if (!warnedHeightLimits.has(value)) {
+            warnedHeightLimits.add(value);
+            console.warn(`OverType: autoResize cannot convert the height "${value}" to pixels, so it sets no limit. Use a number, or px, rem, em, vh, vw, vmin or vmax.`);
+          }
+          return null;
+        }
+
+        const fontSizeOf = (element) => parseFloat(window.getComputedStyle(element).fontSize) || 16;
+        const perUnit = {
+          px: () => 1,
+          rem: () => fontSizeOf(document.documentElement),
+          em: () => fontSizeOf(this.textarea),
+          vh: () => window.innerHeight / 100,
+          vw: () => window.innerWidth / 100,
+          vmin: () => Math.min(window.innerWidth, window.innerHeight) / 100,
+          vmax: () => Math.max(window.innerWidth, window.innerHeight) / 100
+        };
+        pixels = parseFloat(match[1]) * perUnit[(match[2] || 'px').toLowerCase()]();
+      }
+
+      pixels = Math.round(pixels);
+      return Number.isFinite(pixels) && pixels > 0 ? pixels : null;
+    }
+
+    /**
      * Update height based on scrollHeight
      * @private
      */
@@ -1754,19 +1956,17 @@ class OverType {
       let newHeight = textarea.scrollHeight;
 
       // Apply min height constraint
-      if (this.options.minHeight) {
-        const minHeight = parseInt(this.options.minHeight);
+      const minHeight = this._heightLimitToPx(this.options.minHeight);
+      if (minHeight !== null) {
         newHeight = Math.max(newHeight, minHeight);
       }
 
       // Apply max height constraint
       let overflow = 'hidden';
-      if (this.options.maxHeight) {
-        const maxHeight = parseInt(this.options.maxHeight);
-        if (newHeight > maxHeight) {
-          newHeight = maxHeight;
-          overflow = 'auto';
-        }
+      const maxHeight = this._heightLimitToPx(this.options.maxHeight);
+      if (maxHeight !== null && newHeight > maxHeight) {
+        newHeight = maxHeight;
+        overflow = 'auto';
       }
 
       // Apply the new height to all elements with !important to override base styles
@@ -1869,6 +2069,10 @@ class OverType {
 
       if (this.fileUploadInitialized) {
         this._destroyFileUpload();
+      }
+
+      if (this.linkPasteInitialized) {
+        this._destroyLinkPaste();
       }
 
       // Remove instance reference
@@ -2363,6 +2567,9 @@ OverType.ShortcutsManager = ShortcutsManager;
 // Export theme utilities
 OverType.themes = { solar, cave: getTheme('cave') };
 OverType.getTheme = getTheme;
+
+// Export the toolbar's English words, the defaults behind the labels option
+OverType.defaultLabels = defaultLabels;
 
 // Set default theme
 OverType.currentTheme = solar;

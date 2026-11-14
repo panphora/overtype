@@ -5,7 +5,7 @@ import { rootFromHtml } from './helpers/dom.js';
 function blockSignature(html) {
   const root = rootFromHtml(html);
   return {
-    tags: [...root.querySelectorAll('h1, h2, h3, ul, ol, li, pre, code, .blockquote, .hr-marker')]
+    tags: [...root.querySelectorAll('h1, h2, h3, h4, h5, h6, ul, ol, li, pre, code, .blockquote, .hr-marker')]
       .map(element => `${element.tagName}:${element.className}`),
     fences: [...root.querySelectorAll('.code-fence')].map(element => element.textContent),
     code: [...root.querySelectorAll('pre > code')].map(element => ({

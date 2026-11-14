@@ -5,6 +5,7 @@
 
 import * as markdownActions from 'markdown-actions';
 import { formatShortcut } from './shortcuts.js';
+import { defaultLabels, resolveLabels } from './labels.js';
 
 export class Toolbar {
   constructor(editor, options = {}) {
@@ -18,6 +19,9 @@ export class Toolbar {
 
     // Get toolbar buttons array
     this.toolbarButtons = options.toolbarButtons || [];
+
+    // The toolbar's words, from resolveLabels
+    this.labels = options.labels || resolveLabels();
   }
 
   /**
@@ -29,7 +33,7 @@ export class Toolbar {
     this.editor._markChrome(this.container);
     this.container.id = this.getInstanceElementId('toolbar');
     this.container.setAttribute('role', 'toolbar');
-    this.container.setAttribute('aria-label', 'Formatting toolbar');
+    this.container.setAttribute('aria-label', this.labels.toolbar);
     this.container.setAttribute('aria-controls', this.editor.textarea.id);
 
     // Create buttons from toolbarButtons array
@@ -191,6 +195,13 @@ export class Toolbar {
   }
 
   /**
+   * A button's title: the labels option's word for its name, else the title it was defined with
+   */
+  getButtonTitle(buttonConfig) {
+    return this.labels.buttons[buttonConfig.name] || buttonConfig.title || '';
+  }
+
+  /**
    * Create a toolbar button
    */
   createButton(buttonConfig) {
@@ -198,11 +209,12 @@ export class Toolbar {
     button.className = 'overtype-toolbar-button';
     button.type = 'button';
     button.setAttribute('data-button', buttonConfig.name);
-    const title = buttonConfig.title || '';
+    const title = this.getButtonTitle(buttonConfig);
     const label = buttonConfig.shortcut ? `${title} (${formatShortcut(buttonConfig.shortcut)})`.trim() : title;
     button.title = label;
     button.setAttribute('aria-label', label || buttonConfig.name);
     button.innerHTML = this.sanitizeSVG(buttonConfig.icon || '');
+    this.hideIconsFromAssistiveTech(button);
 
     // Special handling for viewMode dropdown
     if (buttonConfig.name === 'viewMode') {
@@ -294,6 +306,16 @@ export class Toolbar {
   }
 
   /**
+   * The button's aria-label names it, so its SVG icons are decorative
+   */
+  hideIconsFromAssistiveTech(button) {
+    button.querySelectorAll('svg').forEach(icon => {
+      icon.setAttribute('aria-hidden', 'true');
+      icon.setAttribute('focusable', 'false');
+    });
+  }
+
+  /**
    * Toggle view mode dropdown (internal implementation)
    * Not exposed to users - viewMode button behavior is fixed
    */
@@ -315,6 +337,10 @@ export class Toolbar {
     button.classList.add('dropdown-active');
 
     const dropdown = this.createViewModeDropdown(button);
+
+    // The menu sits in the page body, so it would follow the page, not the editor
+    const { direction } = window.getComputedStyle(this.editor.container);
+    if (direction) dropdown.setAttribute('dir', direction);
 
     // Position dropdown relative to button
     const rect = button.getBoundingClientRect();
@@ -379,16 +405,17 @@ export class Toolbar {
     this.editor._markChrome(dropdown);
     dropdown.id = this.getInstanceElementId('toolbar-view-mode-menu');
     dropdown.setAttribute('role', 'menu');
-    dropdown.setAttribute('aria-label', 'View mode');
+    const viewModeButton = this.toolbarButtons.find(buttonConfig => buttonConfig.name === 'viewMode');
+    dropdown.setAttribute('aria-label', (viewModeButton && this.getButtonTitle(viewModeButton)) || defaultLabels.buttons.viewMode);
 
     dropdown.addEventListener('keydown', (e) => {
       this.onViewModeMenuKeydown(e, button);
     });
 
     const items = [
-      { id: 'normal', label: 'Normal Edit', icon: '✓' },
-      { id: 'plain', label: 'Plain Textarea', icon: '✓' },
-      { id: 'preview', label: 'Preview Mode', icon: '✓' }
+      { id: 'normal', label: this.labels.viewModes.normal, icon: '✓' },
+      { id: 'plain', label: this.labels.viewModes.plain, icon: '✓' },
+      { id: 'preview', label: this.labels.viewModes.preview, icon: '✓' }
     ];
 
     const currentMode = this.editor.container.dataset.mode || 'normal';
@@ -555,6 +582,10 @@ export class Toolbar {
     if (this.container) {
       this.container.classList.add('overtype-toolbar-hidden');
     }
+  }
+
+  isHidden() {
+    return Boolean(this.container && this.container.classList.contains('overtype-toolbar-hidden'));
   }
 
   /**

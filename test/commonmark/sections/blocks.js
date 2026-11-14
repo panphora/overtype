@@ -53,7 +53,7 @@ function sourceHeadingSignature(example) {
 }
 
 function headingSignature(root) {
-  return [...root.querySelectorAll('h1, h2, h3')].map(heading => ({
+  return [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')].map(heading => ({
     level: Number(heading.tagName.slice(1)),
     text: semanticText(heading).replace(/^\u00a0{1,3}/, '').trim()
   }));
@@ -67,11 +67,6 @@ export const headingAdapter = {
   count: 18,
   minimumAssertions: 15,
   rules: [
-    {
-      name: 'heading-levels-four-through-six-unsupported',
-      outcome: example => headingSignature(referenceRoot(example)).length > 0 ? 'partial' : 'deviation',
-      when: example => referenceRoot(example).querySelector('h4, h5, h6') !== null
-    },
     {
       name: 'block-context-unsupported',
       outcome: example => sourceHeadingSignature(example).length > 0 && headingSignature(referenceRoot(example)).length > 0 ? 'partial' : 'deviation',

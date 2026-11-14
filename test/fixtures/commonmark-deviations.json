@@ -2,9 +2,6 @@
   "Thematic breaks": {
     "deviation:container-or-setext-precedence-unsupported": [59, 61]
   },
-  "ATX headings": {
-    "partial:heading-levels-four-through-six-unsupported": [62, 72]
-  },
   "Fenced code blocks": {
     "deviation:tilde-fences-unsupported": [120, 123, 125, 139, 141, 143, 146],
     "partial:lone-opening-fence-has-no-empty-row": [126],

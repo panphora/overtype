@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+- Right-to-left writing with the new `dir` option: `'rtl'` for Hebrew, Arabic and other right-to-left languages, `'auto'` to follow the direction of the page around the editor, and `'ltr'` as the default. The container, the textarea and the preview always share one direction, so the cursor stays on the text. In preview mode, list indents, task boxes and quote bars sit on the side the text starts from, and code blocks stay left to right. It works with `reinit({ dir })`, `data-ot-dir` and `dir` on the Web Component. Arabic needs `proportional: true`, because Arabic script has no monospace fonts. On a right-to-left page, an editor that keeps the default `'ltr'` now lays out its toolbar left to right as well; set `dir: 'auto'` to follow the page, which also turns the text right to left.
+- The toolbar can be translated with the new `labels` option: the toolbar's name for screen readers, the items of the view mode menu, and the title of any button by its name, custom buttons included. Every word you leave out stays English, and a button's keyboard shortcut is still added to its title. `OverType.defaultLabels` holds the English words, and `editor.reinit({ labels })` switches language on an open editor.
+- Headings now go six levels deep: `####`, `#####` and `######` lines render as headings, where they used to stay plain text. They use the `h3` color unless a theme sets `h4`, `h5` or `h6`, and `disable: ['headings']` turns them off with the rest. If you turned headings off by listing `h1`, `h2` and `h3` in `disable`, switch to `'headings'` or add `h4`, `h5` and `h6`, or `####` lines will now render as headings.
+- New toolbar buttons `toolbarButtons.strikethrough`, `toolbarButtons.h4`, `toolbarButtons.h5` and `toolbarButtons.h6`. The default toolbar is unchanged, so add them to `toolbarButtons` yourself. `markdownActions` gains `toggleStrikethrough`, `toggleH4`, `toggleH5` and `toggleH6`.
+- Pasting a URL over selected text makes a link: the selection becomes `[selected text](url)`, and undo works as usual. It applies to a single `http`, `https`, `mailto`, `ftp` or `ftps` URL, and leaves every other paste alone. Cmd+Shift+V or Option+Shift+Cmd+V on a Mac (Ctrl+Shift+V elsewhere) pastes the URL as plain text. Turn it off with `linkPaste: false`, `data-ot-link-paste="false"`, or `link-paste="false"` on the Web Component.
+
+### Fixed
+- A toolbar hidden with `hideToolbar()` stays hidden when `reinit()` rebuilds it, and a toolbar made with `showToolbar()` is no longer removed by the next `reinit()`.
+- With `autoResize`, `minHeight` and `maxHeight` read CSS units, so `maxHeight: '60vh'` is 60% of the window height instead of 60 pixels. They take `px`, `rem`, `em`, `vh`, `vw`, `vmin` and `vmax`, and viewport units follow the window as it resizes. A value in another form, such as `calc(...)`, sets no limit.
+- Toolbar icons are hidden from screen readers, so a button is announced by its label only. Every SVG icon gets `aria-hidden="true"` and `focusable="false"`, in custom buttons too.
+
 ## [2.8.0] - 2026-11-13
 
 ### Added

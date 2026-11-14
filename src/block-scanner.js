@@ -1,6 +1,6 @@
 export function scanAtxHeading(line) {
   const match = /^( {0,3})(#{1,6})(?:([\t ]+)(.*)|$)/.exec(line);
-  if (!match || match[2].length > 3) return null;
+  if (!match) return null;
 
   const indent = match[1];
   const marker = match[2];

@@ -309,7 +309,7 @@ console.log('🧪 Running DOM Persistence Tests...\n');
   const css = generateStyles();
   const rule = (selector) => css.split(selector + ' {')[1]?.split('}')[0] ?? '';
   const preview = '.overtype-wrapper .overtype-preview';
-  for (const selector of [`${preview} .header`, `${preview} h3`, `${preview} strong`]) {
+  for (const selector of [`${preview} .header`, `${preview} h6`, `${preview} strong`]) {
     assert(rule(selector).includes('font-weight: var(--instance-bold-weight, bold) !important') && rule(selector).includes('-webkit-text-stroke: var(--instance-bold-stroke, 0);'),
       `${selector} reads the bold vars, with real bold as the default`, rule(selector));
   }

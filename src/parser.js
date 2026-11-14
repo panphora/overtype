@@ -13,6 +13,14 @@ import {
   scanThematicBreak
 } from './block-scanner.js';
 
+// Protocols a link may use. sanitizeUrl and link paste both read this list, so they always agree.
+const SAFE_URL_PROTOCOLS = ['http://', 'https://', 'mailto:', 'ftp://', 'ftps://'];
+
+function hasSafeProtocol(url) {
+  const lower = url.trim().toLowerCase();
+  return SAFE_URL_PROTOCOLS.some(protocol => lower.startsWith(protocol));
+}
+
 function decodeEscapedLine(html) {
   return html
     .replace(/&nbsp;/g, ' ')
@@ -45,13 +53,13 @@ export class MarkdownParser {
 
   /**
    * Expand a disable list into the set of line-level features parseLine checks
-   * @param {string[]} [disable] - Feature names: h1, h2, h3, headings, lists, tasks, blockquote, code, hr
-   * @returns {Set<string>} Disabled features ('headings' expands to h1-h3, 'lists' also disables tasks)
+   * @param {string[]} [disable] - Feature names: h1 to h6, headings, lists, tasks, blockquote, code, hr
+   * @returns {Set<string>} Disabled features ('headings' expands to h1-h6, 'lists' also disables tasks)
    */
   static resolveDisabled(disable) {
     if (!disable || disable.length === 0) return this.noneDisabled;
     const disabled = new Set(disable);
-    if (disabled.has('headings')) ['h1', 'h2', 'h3'].forEach(level => disabled.add(level));
+    if (disabled.has('headings')) ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].forEach(level => disabled.add(level));
     if (disabled.has('lists')) disabled.add('tasks');
     return disabled;
   }
@@ -121,7 +129,7 @@ export class MarkdownParser {
   }
 
   /**
-   * Parse headers (h1-h3 only)
+   * Parse headers (h1-h6)
    * @param {string} html - HTML line to parse
    * @returns {string} Parsed HTML with header styling
    */
@@ -344,21 +352,7 @@ export class MarkdownParser {
    * @returns {string} Safe URL or '#' if dangerous
    */
   static sanitizeUrl(url) {
-    // Trim whitespace and convert to lowercase for protocol check
     const trimmed = url.trim();
-    const lower = trimmed.toLowerCase();
-
-    // Allow safe protocols
-    const safeProtocols = [
-      'http://',
-      'https://',
-      'mailto:',
-      'ftp://',
-      'ftps://'
-    ];
-
-    // Check if URL starts with a safe protocol
-    const hasSafeProtocol = safeProtocols.some(protocol => lower.startsWith(protocol));
 
     // Allow relative URLs (starting with / or # or no protocol)
     const isRelative = trimmed.startsWith('/') ||
@@ -368,12 +362,21 @@ export class MarkdownParser {
                       (!trimmed.includes(':') && !trimmed.includes('//'));
 
     // If safe protocol or relative URL, return as-is
-    if (hasSafeProtocol || isRelative) {
+    if (hasSafeProtocol(url) || isRelative) {
       return url;
     }
 
     // Block dangerous protocols (javascript:, data:, vbscript:, etc.)
     return '#';
+  }
+
+  /**
+   * Check whether a URL starts with a protocol sanitizeUrl allows
+   * @param {string} url - URL to check
+   * @returns {boolean} True for http, https, mailto, ftp and ftps URLs
+   */
+  static hasSafeProtocol(url) {
+    return hasSafeProtocol(url);
   }
 
   static findLinks(text, options = {}) {

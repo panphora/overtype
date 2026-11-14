@@ -87,15 +87,15 @@ export function generateStyles(options = {}) {
       position: relative !important; /* Override reset - needed for absolute children */
       overflow: visible !important; /* Allow dropdown to overflow container */
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-      text-align: left !important;
+      text-align: start !important;
       ${themeVars ? `
       /* Theme Variables */
       ${themeVars}` : ''}
     }
     
-    /* Force left alignment for all elements in the editor */
+    /* Align every element in the editor to the start of its writing direction */
     .overtype-container .overtype-wrapper * {
-      text-align: left !important;
+      text-align: start !important;
     }
     
     /* Auto-resize mode styles */
@@ -156,7 +156,7 @@ export function generateStyles(options = {}) {
       overflow-wrap: break-word !important;
       tab-size: 2 !important;
       -moz-tab-size: 2 !important;
-      text-align: left !important;
+      text-align: start !important;
       text-indent: 0 !important;
       letter-spacing: normal !important;
       word-spacing: normal !important;
@@ -247,7 +247,24 @@ export function generateStyles(options = {}) {
       line-height: var(--instance-line-height, ${lineHeight}) !important;
       padding: var(--instance-padding, ${padding}) !important;
       box-sizing: border-box !important;
+      direction: ltr !important;
       color: var(--placeholder, #999) !important;
+    }
+
+    /* Writing direction (the dir option). The container's dir attribute decides for the
+       textarea, the preview and the placeholder at once, so they can never run in different
+       directions. dir: 'auto' leaves the container without the attribute, and all three
+       then take the direction of the page around the editor. */
+    .overtype-container[dir="rtl"] .overtype-wrapper .overtype-input,
+    .overtype-container[dir="rtl"] .overtype-wrapper .overtype-preview,
+    .overtype-container[dir="rtl"] .overtype-wrapper .overtype-placeholder {
+      direction: rtl !important;
+    }
+
+    .overtype-container:not([dir]) .overtype-wrapper .overtype-input,
+    .overtype-container:not([dir]) .overtype-wrapper .overtype-preview,
+    .overtype-container:not([dir]) .overtype-wrapper .overtype-placeholder {
+      direction: inherit !important;
     }
 
     /* Preview layer styles */
@@ -268,11 +285,13 @@ export function generateStyles(options = {}) {
     /* Prevent external resets (Tailwind, Bootstrap, etc.) from breaking alignment.
        Any element whose font metrics differ from the textarea causes the CSS "strut"
        to inflate line boxes, drifting the overlay. Force inheritance so every element
-       inside the preview matches the textarea exactly. */
+       inside the preview matches the textarea exactly. The same goes for direction: a page
+       rule such as "div { direction: rtl }" would turn the preview's lines around alone. */
     .overtype-wrapper .overtype-preview * {
       font-family: inherit !important;
       font-size: inherit !important;
       line-height: inherit !important;
+      direction: inherit !important;
     }
 
     /* Defensive styles for preview child divs */
@@ -281,7 +300,7 @@ export function generateStyles(options = {}) {
       margin: 0 !important;
       padding: 0 !important;
       border: none !important;
-      text-align: left !important;
+      text-align: start !important;
       text-indent: 0 !important;
       display: block !important;
       position: static !important;
@@ -313,7 +332,10 @@ export function generateStyles(options = {}) {
     /* Semantic headers - flatten in edit mode */
     .overtype-wrapper .overtype-preview h1,
     .overtype-wrapper .overtype-preview h2,
-    .overtype-wrapper .overtype-preview h3 {
+    .overtype-wrapper .overtype-preview h3,
+    .overtype-wrapper .overtype-preview h4,
+    .overtype-wrapper .overtype-preview h5,
+    .overtype-wrapper .overtype-preview h6 {
       font-size: inherit !important;
       font-weight: var(--instance-bold-weight, bold) !important;
       -webkit-text-stroke: var(--instance-bold-stroke, 0);
@@ -332,6 +354,16 @@ export function generateStyles(options = {}) {
     }
     .overtype-wrapper .overtype-preview h3 { 
       color: var(--h3, #3d8a51) !important; 
+    }
+    /* h4 to h6 use the h3 color unless the theme sets their own */
+    .overtype-wrapper .overtype-preview h4 { 
+      color: var(--h4, var(--h3, #3d8a51)) !important; 
+    }
+    .overtype-wrapper .overtype-preview h5 { 
+      color: var(--h5, var(--h3, #3d8a51)) !important; 
+    }
+    .overtype-wrapper .overtype-preview h6 { 
+      color: var(--h6, var(--h3, #3d8a51)) !important; 
     }
 
     /* Lists - remove styling in edit mode */
@@ -672,7 +704,7 @@ export function generateStyles(options = {}) {
       padding: 8px 12px;
       border: none;
       background: none;
-      text-align: left;
+      text-align: start;
       cursor: pointer;
       font-size: 14px;
       color: var(--text, #333);
@@ -689,13 +721,13 @@ export function generateStyles(options = {}) {
 
     .overtype-dropdown-check {
       width: 16px;
-      margin-right: 8px;
+      margin-inline-end: 8px;
       color: var(--h1, #007bff);
     }
 
     .overtype-dropdown-icon {
       width: 20px;
-      margin-right: 8px;
+      margin-inline-end: 8px;
       text-align: center;
     }
 
@@ -741,7 +773,10 @@ export function generateStyles(options = {}) {
     /* Headers - restore proper sizing in preview mode */
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h1,
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h2,
-    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h3 {
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h3,
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h4,
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h5,
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h6 {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
       font-weight: 600 !important;
       margin: 0 !important;
@@ -764,18 +799,34 @@ export function generateStyles(options = {}) {
       color: var(--preview-h3, var(--preview-h3-default)) !important;
     }
 
-    /* Lists - restore list styling in preview mode */
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h4 {
+      font-size: 1em !important;
+      color: var(--preview-h4, var(--preview-h4-default, var(--preview-h3, var(--preview-h3-default)))) !important;
+    }
+
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h5 {
+      font-size: 0.9em !important;
+      color: var(--preview-h5, var(--preview-h5-default, var(--preview-h3, var(--preview-h3-default)))) !important;
+    }
+
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h6 {
+      font-size: 0.8em !important;
+      color: var(--preview-h6, var(--preview-h6-default, var(--preview-h3, var(--preview-h3-default)))) !important;
+    }
+
+    /* Lists - restore list styling in preview mode. The indent, the task box gap and the
+       quote bar below sit on the side the text starts from, so they follow the dir option. */
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview ul {
       display: block !important;
       list-style: disc !important;
-      padding-left: 2em !important;
+      padding-inline-start: 2em !important;
       margin: 1em 0 !important;
     }
 
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview ol {
       display: block !important;
       list-style: decimal !important;
-      padding-left: 2em !important;
+      padding-inline-start: 2em !important;
       margin: 1em 0 !important;
     }
     
@@ -792,7 +843,7 @@ export function generateStyles(options = {}) {
     }
 
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview li.task-list input[type="checkbox"] {
-      margin-right: 0.5em !important;
+      margin-inline-end: 0.5em !important;
       cursor: default !important;
       vertical-align: middle !important;
     }
@@ -824,6 +875,7 @@ export function generateStyles(options = {}) {
       overflow-x: auto !important;
       margin: 0 !important;
       display: block !important;
+      direction: ltr !important; /* Code reads left to right in every language */
     }
 
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview pre.code-block code {
@@ -847,9 +899,9 @@ export function generateStyles(options = {}) {
     /* Blockquotes - enhanced styling in preview mode */
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview .blockquote {
       display: block !important;
-      border-left: 4px solid var(--preview-blockquote, var(--preview-blockquote-default)) !important;
+      border-inline-start: 4px solid var(--preview-blockquote, var(--preview-blockquote-default)) !important;
       color: var(--preview-blockquote, var(--preview-blockquote-default)) !important;
-      padding-left: 1em !important;
+      padding-inline-start: 1em !important;
       margin: 1em 0 !important;
       font-style: italic !important;
     }

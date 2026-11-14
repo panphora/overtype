@@ -20,7 +20,7 @@ var __publicField = (obj, key, value) => {
 function scanAtxHeading(line) {
   var _a, _b;
   const match = /^( {0,3})(#{1,6})(?:([\t ]+)(.*)|$)/.exec(line);
-  if (!match || match[2].length > 3)
+  if (!match)
     return null;
   const indent = match[1];
   const marker = match[2];
@@ -716,21 +716,26 @@ function renderEmphasis(text, options = {}) {
 }
 
 // src/parser.js
+var SAFE_URL_PROTOCOLS = ["http://", "https://", "mailto:", "ftp://", "ftps://"];
+function hasSafeProtocol(url) {
+  const lower = url.trim().toLowerCase();
+  return SAFE_URL_PROTOCOLS.some((protocol) => lower.startsWith(protocol));
+}
 function decodeEscapedLine(html) {
   return html.replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 var MarkdownParser = class {
   /**
    * Expand a disable list into the set of line-level features parseLine checks
-   * @param {string[]} [disable] - Feature names: h1, h2, h3, headings, lists, tasks, blockquote, code, hr
-   * @returns {Set<string>} Disabled features ('headings' expands to h1-h3, 'lists' also disables tasks)
+   * @param {string[]} [disable] - Feature names: h1 to h6, headings, lists, tasks, blockquote, code, hr
+   * @returns {Set<string>} Disabled features ('headings' expands to h1-h6, 'lists' also disables tasks)
    */
   static resolveDisabled(disable) {
     if (!disable || disable.length === 0)
       return this.noneDisabled;
     const disabled = new Set(disable);
     if (disabled.has("headings"))
-      ["h1", "h2", "h3"].forEach((level) => disabled.add(level));
+      ["h1", "h2", "h3", "h4", "h5", "h6"].forEach((level) => disabled.add(level));
     if (disabled.has("lists"))
       disabled.add("tasks");
     return disabled;
@@ -794,7 +799,7 @@ var MarkdownParser = class {
     return html.replace(/^\s*/, indentation);
   }
   /**
-   * Parse headers (h1-h3 only)
+   * Parse headers (h1-h6)
    * @param {string} html - HTML line to parse
    * @returns {string} Parsed HTML with header styling
    */
@@ -997,20 +1002,19 @@ var MarkdownParser = class {
    */
   static sanitizeUrl(url) {
     const trimmed = url.trim();
-    const lower = trimmed.toLowerCase();
-    const safeProtocols = [
-      "http://",
-      "https://",
-      "mailto:",
-      "ftp://",
-      "ftps://"
-    ];
-    const hasSafeProtocol = safeProtocols.some((protocol) => lower.startsWith(protocol));
     const isRelative = trimmed.startsWith("/") || trimmed.startsWith("#") || trimmed.startsWith("?") || trimmed.startsWith(".") || !trimmed.includes(":") && !trimmed.includes("//");
-    if (hasSafeProtocol || isRelative) {
+    if (hasSafeProtocol(url) || isRelative) {
       return url;
     }
     return "#";
+  }
+  /**
+   * Check whether a URL starts with a protocol sanitizeUrl allows
+   * @param {string} url - URL to check
+   * @returns {boolean} True for http, https, mailto, ftp and ftps URLs
+   */
+  static hasSafeProtocol(url) {
+    return hasSafeProtocol(url);
   }
   static findLinks(text, options = {}) {
     const { allowEmptyText = false, ...scannerOptions } = options;
@@ -1856,15 +1860,15 @@ function generateStyles(options = {}) {
       position: relative !important; /* Override reset - needed for absolute children */
       overflow: visible !important; /* Allow dropdown to overflow container */
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-      text-align: left !important;
+      text-align: start !important;
       ${themeVars ? `
       /* Theme Variables */
       ${themeVars}` : ""}
     }
     
-    /* Force left alignment for all elements in the editor */
+    /* Align every element in the editor to the start of its writing direction */
     .overtype-container .overtype-wrapper * {
-      text-align: left !important;
+      text-align: start !important;
     }
     
     /* Auto-resize mode styles */
@@ -1925,7 +1929,7 @@ function generateStyles(options = {}) {
       overflow-wrap: break-word !important;
       tab-size: 2 !important;
       -moz-tab-size: 2 !important;
-      text-align: left !important;
+      text-align: start !important;
       text-indent: 0 !important;
       letter-spacing: normal !important;
       word-spacing: normal !important;
@@ -2016,7 +2020,24 @@ function generateStyles(options = {}) {
       line-height: var(--instance-line-height, ${lineHeight}) !important;
       padding: var(--instance-padding, ${padding}) !important;
       box-sizing: border-box !important;
+      direction: ltr !important;
       color: var(--placeholder, #999) !important;
+    }
+
+    /* Writing direction (the dir option). The container's dir attribute decides for the
+       textarea, the preview and the placeholder at once, so they can never run in different
+       directions. dir: 'auto' leaves the container without the attribute, and all three
+       then take the direction of the page around the editor. */
+    .overtype-container[dir="rtl"] .overtype-wrapper .overtype-input,
+    .overtype-container[dir="rtl"] .overtype-wrapper .overtype-preview,
+    .overtype-container[dir="rtl"] .overtype-wrapper .overtype-placeholder {
+      direction: rtl !important;
+    }
+
+    .overtype-container:not([dir]) .overtype-wrapper .overtype-input,
+    .overtype-container:not([dir]) .overtype-wrapper .overtype-preview,
+    .overtype-container:not([dir]) .overtype-wrapper .overtype-placeholder {
+      direction: inherit !important;
     }
 
     /* Preview layer styles */
@@ -2037,11 +2058,13 @@ function generateStyles(options = {}) {
     /* Prevent external resets (Tailwind, Bootstrap, etc.) from breaking alignment.
        Any element whose font metrics differ from the textarea causes the CSS "strut"
        to inflate line boxes, drifting the overlay. Force inheritance so every element
-       inside the preview matches the textarea exactly. */
+       inside the preview matches the textarea exactly. The same goes for direction: a page
+       rule such as "div { direction: rtl }" would turn the preview's lines around alone. */
     .overtype-wrapper .overtype-preview * {
       font-family: inherit !important;
       font-size: inherit !important;
       line-height: inherit !important;
+      direction: inherit !important;
     }
 
     /* Defensive styles for preview child divs */
@@ -2050,7 +2073,7 @@ function generateStyles(options = {}) {
       margin: 0 !important;
       padding: 0 !important;
       border: none !important;
-      text-align: left !important;
+      text-align: start !important;
       text-indent: 0 !important;
       display: block !important;
       position: static !important;
@@ -2082,7 +2105,10 @@ function generateStyles(options = {}) {
     /* Semantic headers - flatten in edit mode */
     .overtype-wrapper .overtype-preview h1,
     .overtype-wrapper .overtype-preview h2,
-    .overtype-wrapper .overtype-preview h3 {
+    .overtype-wrapper .overtype-preview h3,
+    .overtype-wrapper .overtype-preview h4,
+    .overtype-wrapper .overtype-preview h5,
+    .overtype-wrapper .overtype-preview h6 {
       font-size: inherit !important;
       font-weight: var(--instance-bold-weight, bold) !important;
       -webkit-text-stroke: var(--instance-bold-stroke, 0);
@@ -2101,6 +2127,16 @@ function generateStyles(options = {}) {
     }
     .overtype-wrapper .overtype-preview h3 { 
       color: var(--h3, #3d8a51) !important; 
+    }
+    /* h4 to h6 use the h3 color unless the theme sets their own */
+    .overtype-wrapper .overtype-preview h4 { 
+      color: var(--h4, var(--h3, #3d8a51)) !important; 
+    }
+    .overtype-wrapper .overtype-preview h5 { 
+      color: var(--h5, var(--h3, #3d8a51)) !important; 
+    }
+    .overtype-wrapper .overtype-preview h6 { 
+      color: var(--h6, var(--h3, #3d8a51)) !important; 
     }
 
     /* Lists - remove styling in edit mode */
@@ -2441,7 +2477,7 @@ function generateStyles(options = {}) {
       padding: 8px 12px;
       border: none;
       background: none;
-      text-align: left;
+      text-align: start;
       cursor: pointer;
       font-size: 14px;
       color: var(--text, #333);
@@ -2458,13 +2494,13 @@ function generateStyles(options = {}) {
 
     .overtype-dropdown-check {
       width: 16px;
-      margin-right: 8px;
+      margin-inline-end: 8px;
       color: var(--h1, #007bff);
     }
 
     .overtype-dropdown-icon {
       width: 20px;
-      margin-right: 8px;
+      margin-inline-end: 8px;
       text-align: center;
     }
 
@@ -2510,7 +2546,10 @@ function generateStyles(options = {}) {
     /* Headers - restore proper sizing in preview mode */
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h1,
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h2,
-    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h3 {
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h3,
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h4,
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h5,
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h6 {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
       font-weight: 600 !important;
       margin: 0 !important;
@@ -2533,18 +2572,34 @@ function generateStyles(options = {}) {
       color: var(--preview-h3, var(--preview-h3-default)) !important;
     }
 
-    /* Lists - restore list styling in preview mode */
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h4 {
+      font-size: 1em !important;
+      color: var(--preview-h4, var(--preview-h4-default, var(--preview-h3, var(--preview-h3-default)))) !important;
+    }
+
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h5 {
+      font-size: 0.9em !important;
+      color: var(--preview-h5, var(--preview-h5-default, var(--preview-h3, var(--preview-h3-default)))) !important;
+    }
+
+    .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview h6 {
+      font-size: 0.8em !important;
+      color: var(--preview-h6, var(--preview-h6-default, var(--preview-h3, var(--preview-h3-default)))) !important;
+    }
+
+    /* Lists - restore list styling in preview mode. The indent, the task box gap and the
+       quote bar below sit on the side the text starts from, so they follow the dir option. */
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview ul {
       display: block !important;
       list-style: disc !important;
-      padding-left: 2em !important;
+      padding-inline-start: 2em !important;
       margin: 1em 0 !important;
     }
 
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview ol {
       display: block !important;
       list-style: decimal !important;
-      padding-left: 2em !important;
+      padding-inline-start: 2em !important;
       margin: 1em 0 !important;
     }
     
@@ -2561,7 +2616,7 @@ function generateStyles(options = {}) {
     }
 
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview li.task-list input[type="checkbox"] {
-      margin-right: 0.5em !important;
+      margin-inline-end: 0.5em !important;
       cursor: default !important;
       vertical-align: middle !important;
     }
@@ -2593,6 +2648,7 @@ function generateStyles(options = {}) {
       overflow-x: auto !important;
       margin: 0 !important;
       display: block !important;
+      direction: ltr !important; /* Code reads left to right in every language */
     }
 
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview pre.code-block code {
@@ -2616,9 +2672,9 @@ function generateStyles(options = {}) {
     /* Blockquotes - enhanced styling in preview mode */
     .overtype-container[data-mode="preview"] .overtype-wrapper .overtype-preview .blockquote {
       display: block !important;
-      border-left: 4px solid var(--preview-blockquote, var(--preview-blockquote-default)) !important;
+      border-inline-start: 4px solid var(--preview-blockquote, var(--preview-blockquote-default)) !important;
       color: var(--preview-blockquote, var(--preview-blockquote-default)) !important;
-      padding-left: 1em !important;
+      padding-inline-start: 1em !important;
       margin: 1em 0 !important;
       font-style: italic !important;
     }
@@ -2714,9 +2770,13 @@ __export(markdown_actions_esm_exports, {
   toggleH1: () => toggleH1,
   toggleH2: () => toggleH2,
   toggleH3: () => toggleH3,
+  toggleH4: () => toggleH4,
+  toggleH5: () => toggleH5,
+  toggleH6: () => toggleH6,
   toggleItalic: () => toggleItalic,
   toggleNumberedList: () => toggleNumberedList,
   toggleQuote: () => toggleQuote,
+  toggleStrikethrough: () => toggleStrikethrough,
   toggleTaskList: () => toggleTaskList
 });
 var __defProp2 = Object.defineProperty;
@@ -2744,6 +2804,11 @@ var FORMATS = {
   italic: {
     prefix: "_",
     suffix: "_",
+    trimFirst: true
+  },
+  strikethrough: {
+    prefix: "~~",
+    suffix: "~~",
     trimFirst: true
   },
   code: {
@@ -3333,6 +3398,22 @@ function applyListStyle(textarea, style) {
   );
   insertText(textarea, result);
 }
+function insideStrikethrough(line, start, end) {
+  return [2, 1].some((size2) => {
+    const openings = [];
+    const tildes = /~+/g;
+    let run;
+    while (run = tildes.exec(line)) {
+      if (run[0].length === size2)
+        openings.push(run.index);
+    }
+    for (let i = 0; i + 1 < openings.length; i += 2) {
+      if (openings[i] + size2 <= start && end <= openings[i + 1])
+        return true;
+    }
+    return false;
+  });
+}
 function getActiveFormats(textarea) {
   if (!textarea)
     return [];
@@ -3361,12 +3442,10 @@ function getActiveFormats(textarea) {
   if (currentLine.startsWith("> ")) {
     formats.push("quote");
   }
-  if (currentLine.startsWith("# "))
-    formats.push("header");
-  if (currentLine.startsWith("## "))
-    formats.push("header-2");
-  if (currentLine.startsWith("### "))
-    formats.push("header-3");
+  const header = /^(#{1,6}) /.exec(currentLine);
+  if (header) {
+    formats.push(header[1].length === 1 ? "header" : `header-${header[1].length}`);
+  }
   const lookBehind = Math.max(0, selectionStart - 10);
   const lookAhead = Math.min(value.length, selectionEnd + 10);
   const surrounding = value.slice(lookBehind, lookAhead);
@@ -3381,6 +3460,9 @@ function getActiveFormats(textarea) {
   };
   if (surrounding.includes("_") && singleMarker("_") || surrounding.includes("*") && singleMarker("*")) {
     formats.push("italic");
+  }
+  if (insideStrikethrough(currentLine, selectionStart - lineStart, selectionEnd - lineStart)) {
+    formats.push("strikethrough");
   }
   if (surrounding.includes("`")) {
     const beforeCursor2 = value.slice(Math.max(0, selectionStart - 100), selectionStart);
@@ -3441,42 +3523,70 @@ function expandSelection(textarea, options = {}) {
   }
 }
 var isEmphasis = (ch) => ch === "*" || ch === "_";
+var isMarker = (ch) => isEmphasis(ch) || ch === "~";
 var OPENING_PUNCTUATION = /[(\[{"'“‘]/;
 var CLOSING_PUNCTUATION = /[.,;:!?)\]}"'”’]/;
-function carries(kind, n) {
-  return kind === "bold" ? n >= 2 : n % 2 === 1;
-}
-function runLength(text, ch, fromEnd) {
-  let n = 0;
-  while (n < text.length && text[fromEnd ? text.length - 1 - n : n] === ch)
-    n++;
-  return n;
+var KINDS = {
+  bold: { chars: ["*", "_"], size: (n) => n >= 2 ? 2 : 0 },
+  italic: { chars: ["*", "_"], size: (n) => n % 2 },
+  strikethrough: { chars: ["~"], size: (n) => n <= 2 ? n : 0 }
+};
+function runsBetween(value, from, to) {
+  const runs = [];
+  for (let i = from; i < to; i++) {
+    const last = runs[runs.length - 1];
+    if (last && value[last.start] === value[i]) {
+      last.end = i + 1;
+    } else {
+      runs.push({ start: i, end: i + 1 });
+    }
+  }
+  return runs;
 }
 function findWrap(value, start, end, kind) {
-  const size2 = kind === "bold" ? 2 : 1;
   let open = start;
-  while (open > 0 && isEmphasis(value[open - 1]))
+  while (open > 0 && isMarker(value[open - 1]))
     open--;
   let close = end;
-  while (close < value.length && isEmphasis(value[close]))
+  while (close < value.length && isMarker(value[close]))
     close++;
-  const before = value.slice(open, start);
-  const after = value.slice(end, close);
-  for (const ch of ["*", "_"]) {
-    if (carries(kind, runLength(before, ch, true)) && carries(kind, runLength(after, ch, false))) {
-      return { open: start - size2, close: end, size: size2 };
-    }
-    const outerBefore = runLength(before, ch, false);
-    if (outerBefore < before.length && carries(kind, outerBefore) && carries(kind, runLength(after, ch, true))) {
-      return { open, close: close - size2, size: size2 };
+  const before = runsBetween(value, open, start).reverse();
+  const after = runsBetween(value, end, close);
+  const sizeOf = (run) => KINDS[kind].size(run.end - run.start);
+  for (const ch of KINDS[kind].chars) {
+    const carries = (run) => value[run.start] === ch && sizeOf(run) > 0;
+    const opening = before.find(carries);
+    const closing = after.find(carries);
+    if (opening && closing && sizeOf(opening) === sizeOf(closing)) {
+      const size2 = sizeOf(opening);
+      return { open: opening.end - size2, close: closing.start, size: size2 };
     }
   }
   return null;
 }
+function insideMarkers(value, start, end) {
+  for (; ; ) {
+    while (start < end && isEmphasis(value[start]))
+      start++;
+    while (end > start && isEmphasis(value[end - 1]))
+      end--;
+    let tildes = 0;
+    while (start + tildes < end && value[start + tildes] === "~")
+      tildes++;
+    let closing = 0;
+    while (end - closing > start + tildes && value[end - 1 - closing] === "~")
+      closing++;
+    if (tildes === 0 || tildes !== closing)
+      return { start, end };
+    start += tildes;
+    end -= tildes;
+  }
+}
 function targetRange(value, selectionStart, selectionEnd) {
   let start = selectionStart;
   let end = selectionEnd;
-  if (start === end) {
+  const collapsed = start === end;
+  if (collapsed) {
     start = wordSelectionStart(value, start);
     end = wordSelectionEnd(value, end, false);
     while (start < end && OPENING_PUNCTUATION.test(value[start]))
@@ -3488,11 +3598,11 @@ function targetRange(value, selectionStart, selectionEnd) {
     start++;
   while (end > start && /\s/.test(value[end - 1]))
     end--;
-  while (start < end && isEmphasis(value[start]))
-    start++;
-  while (end > start && isEmphasis(value[end - 1]))
-    end--;
-  return { start, end };
+  const inside = insideMarkers(value, start, end);
+  if (collapsed && !/[^*_~]/.test(value.slice(inside.start, inside.end))) {
+    return { start: selectionStart, end: selectionStart };
+  }
+  return inside;
 }
 var clamp = (n, low, high) => Math.min(Math.max(n, low), high);
 function inlineStyle(textarea, kind, marker) {
@@ -3501,7 +3611,7 @@ function inlineStyle(textarea, kind, marker) {
   const caretEnd = textarea.selectionEnd;
   const hadSelection = caretStart !== caretEnd;
   const { start, end } = targetRange(value, caretStart, caretEnd);
-  const wrap = start < end ? findWrap(value, start, end, kind) : null;
+  const wrap = findWrap(value, start, end, kind);
   if (wrap) {
     textarea.selectionStart = wrap.open;
     textarea.selectionEnd = wrap.close + wrap.size;
@@ -3516,6 +3626,9 @@ function inlineStyle(textarea, kind, marker) {
   }
   textarea.selectionStart = start;
   textarea.selectionEnd = end;
+  if (marker[0] === "~" && [value[start - 1], value[start], value[end - 1], value[end]].includes("~")) {
+    return { text: value.slice(start, end), selectionStart: caretStart, selectionEnd: caretEnd };
+  }
   const caret = clamp(caretStart, start, end) + marker.length;
   return {
     text: marker + value.slice(start, end) + marker,
@@ -3558,6 +3671,12 @@ function toggleItalic(textarea, options = {}) {
   if (!textarea || textarea.disabled || textarea.readOnly)
     return;
   const result = inlineStyle(textarea, "italic", resolveMarker("italic", options.marker));
+  insertText(textarea, result);
+}
+function toggleStrikethrough(textarea) {
+  if (!textarea || textarea.disabled || textarea.readOnly)
+    return;
+  const result = inlineStyle(textarea, "strikethrough", FORMATS.strikethrough.prefix);
   insertText(textarea, result);
 }
 function toggleCode(textarea) {
@@ -3733,6 +3852,15 @@ function toggleH2(textarea) {
 function toggleH3(textarea) {
   insertHeader(textarea, 3, true);
 }
+function toggleH4(textarea) {
+  insertHeader(textarea, 4, true);
+}
+function toggleH5(textarea) {
+  insertHeader(textarea, 5, true);
+}
+function toggleH6(textarea) {
+  insertHeader(textarea, 6, true);
+}
 function getActiveFormats2(textarea) {
   return getActiveFormats(textarea);
 }
@@ -3762,6 +3890,7 @@ function applyCustomFormat(textarea, format) {
 var src_default = {
   toggleBold,
   toggleItalic,
+  toggleStrikethrough,
   toggleCode,
   insertLink,
   toggleBulletList,
@@ -3772,6 +3901,9 @@ var src_default = {
   toggleH1,
   toggleH2,
   toggleH3,
+  toggleH4,
+  toggleH5,
+  toggleH6,
   getActiveFormats: getActiveFormats2,
   hasFormat: hasFormat2,
   expandSelection: expandSelection2,
@@ -3782,6 +3914,414 @@ var src_default = {
   setDebugMode,
   getDebugMode
 };
+
+// src/icons.js
+var boldIcon = `<svg viewBox="0 0 18 18">
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5,4H9.5A2.5,2.5,0,0,1,12,6.5v0A2.5,2.5,0,0,1,9.5,9H5A0,0,0,0,1,5,9V4A0,0,0,0,1,5,4Z"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5,9h5.5A2.5,2.5,0,0,1,13,11.5v0A2.5,2.5,0,0,1,10.5,14H5a0,0,0,0,1,0,0V9A0,0,0,0,1,5,9Z"></path>
+</svg>`;
+var italicIcon = `<svg viewBox="0 0 18 18">
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="13" y1="4" y2="4"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="5" x2="11" y1="14" y2="14"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="10" y1="14" y2="4"></line>
+</svg>`;
+var strikethroughIcon = `<svg viewBox="0 0 18 18">
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13,4H8.5A2.5,2.5,0,0,0,6.2,7.5"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.5,9a2.5,2.5,0,0,1,0,5H5"></path>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="9" y2="9"></line>
+</svg>`;
+var h1Icon = `<svg viewBox="0 0 18 18">
+  <path fill="currentColor" d="M10,4V14a1,1,0,0,1-2,0V10H3v4a1,1,0,0,1-2,0V4A1,1,0,0,1,3,4V8H8V4a1,1,0,0,1,2,0Zm6.06787,9.209H14.98975V7.59863a.54085.54085,0,0,0-.605-.60547h-.62744a1.01119,1.01119,0,0,0-.748.29688L11.645,8.56641a.5435.5435,0,0,0-.022.8584l.28613.30762a.53861.53861,0,0,0,.84717.0332l.09912-.08789a1.2137,1.2137,0,0,0,.2417-.35254h.02246s-.01123.30859-.01123.60547V13.209H12.041a.54085.54085,0,0,0-.605.60547v.43945a.54085.54085,0,0,0,.605.60547h4.02686a.54085.54085,0,0,0,.605-.60547v-.43945A.54085.54085,0,0,0,16.06787,13.209Z"></path>
+</svg>`;
+var h2Icon = `<svg viewBox="0 0 18 18">
+  <path fill="currentColor" d="M16.73975,13.81445v.43945a.54085.54085,0,0,1-.605.60547H11.855a.58392.58392,0,0,1-.64893-.60547V14.0127c0-2.90527,3.39941-3.42187,3.39941-4.55469a.77675.77675,0,0,0-.84717-.78125,1.17684,1.17684,0,0,0-.83594.38477c-.2749.26367-.561.374-.85791.13184l-.4292-.34082c-.30811-.24219-.38525-.51758-.1543-.81445a2.97155,2.97155,0,0,1,2.45361-1.17676,2.45393,2.45393,0,0,1,2.68408,2.40918c0,2.45312-3.1792,2.92676-3.27832,3.93848h2.79443A.54085.54085,0,0,1,16.73975,13.81445ZM9,3A.99974.99974,0,0,0,8,4V8H3V4A1,1,0,0,0,1,4V14a1,1,0,0,0,2,0V10H8v4a1,1,0,0,0,2,0V4A.99974.99974,0,0,0,9,3Z"></path>
+</svg>`;
+var h3Icon = `<svg viewBox="0 0 18 18">
+  <path fill="currentColor" d="M16.65186,12.30664a2.6742,2.6742,0,0,1-2.915,2.68457,3.96592,3.96592,0,0,1-2.25537-.6709.56007.56007,0,0,1-.13232-.83594L11.64648,13c.209-.34082.48389-.36328.82471-.1543a2.32654,2.32654,0,0,0,1.12256.33008c.71484,0,1.12207-.35156,1.12207-.78125,0-.61523-.61621-.86816-1.46338-.86816H13.2085a.65159.65159,0,0,1-.68213-.41895l-.05518-.10937a.67114.67114,0,0,1,.14307-.78125l.71533-.86914a8.55289,8.55289,0,0,1,.68213-.7373V8.58887a3.93913,3.93913,0,0,1-.748.05469H11.9873a.54085.54085,0,0,1-.605-.60547V7.59863a.54085.54085,0,0,1,.605-.60547h3.75146a.53773.53773,0,0,1,.60547.59375v.17676a1.03723,1.03723,0,0,1-.27539.748L14.74854,10.0293A2.31132,2.31132,0,0,1,16.65186,12.30664ZM9,3A.99974.99974,0,0,0,8,4V8H3V4A1,1,0,0,0,1,4V14a1,1,0,0,0,2,0V10H8v4a1,1,0,0,0,2,0V4A.99974.99974,0,0,0,9,3Z"></path>
+</svg>`;
+var h4Icon = `<svg viewBox="0 0 18 18">
+  <path fill="currentColor" d="M10,4V14a1,1,0,0,1-2,0V10H3v4a1,1,0,0,1-2,0V4A1,1,0,0,1,3,4V8H8V4a1,1,0,0,1,2,0Z"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M14.9,14.05V7.8L12.2,12.1h3.8"></path>
+</svg>`;
+var h5Icon = `<svg viewBox="0 0 18 18">
+  <path fill="currentColor" d="M10,4V14a1,1,0,0,1-2,0V10H3v4a1,1,0,0,1-2,0V4A1,1,0,0,1,3,4V8H8V4a1,1,0,0,1,2,0Z"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M15.7,7.8H13.1l-.4,2.8a1.95,1.95,0,1,1-.4,2.6"></path>
+</svg>`;
+var h6Icon = `<svg viewBox="0 0 18 18">
+  <path fill="currentColor" d="M10,4V14a1,1,0,0,1-2,0V10H3v4a1,1,0,0,1-2,0V4A1,1,0,0,1,3,4V8H8V4a1,1,0,0,1,2,0Z"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M15.5,7.8c-2,.2-3.3,1.9-3.3,4.4a1.9,1.9,0,1,0,3.8,0,1.9,1.9,0,1,0-3.8,0"></path>
+</svg>`;
+var linkIcon = `<svg viewBox="0 0 18 18">
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="11" y1="7" y2="11"></line>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.9,4.577a3.476,3.476,0,0,1,.36,4.679A3.476,3.476,0,0,1,4.577,8.9C3.185,7.5,2.035,6.4,4.217,4.217S7.5,3.185,8.9,4.577Z"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.423,9.1a3.476,3.476,0,0,0-4.679-.36,3.476,3.476,0,0,0,.36,4.679c1.392,1.392,2.5,2.542,4.679.36S14.815,10.5,13.423,9.1Z"></path>
+</svg>`;
+var codeIcon = `<svg viewBox="0 0 18 18">
+  <polyline stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="5 7 3 9 5 11"></polyline>
+  <polyline stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="13 7 15 9 13 11"></polyline>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="10" x2="8" y1="5" y2="13"></line>
+</svg>`;
+var bulletListIcon = `<svg viewBox="0 0 18 18">
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="6" x2="15" y1="4" y2="4"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="6" x2="15" y1="9" y2="9"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="6" x2="15" y1="14" y2="14"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="3" y1="4" y2="4"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="3" y1="9" y2="9"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="3" y1="14" y2="14"></line>
+</svg>`;
+var orderedListIcon = `<svg viewBox="0 0 18 18">
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="15" y1="4" y2="4"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="15" y1="9" y2="9"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="15" y1="14" y2="14"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" x1="2.5" x2="4.5" y1="5.5" y2="5.5"></line>
+  <path fill="currentColor" d="M3.5,6A0.5,0.5,0,0,1,3,5.5V3.085l-0.276.138A0.5,0.5,0,0,1,2.053,3c-0.124-.247-0.023-0.324.224-0.447l1-.5A0.5,0.5,0,0,1,4,2.5v3A0.5,0.5,0,0,1,3.5,6Z"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4.5,10.5h-2c0-.234,1.85-1.076,1.85-2.234A0.959,0.959,0,0,0,2.5,8.156"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M2.5,14.846a0.959,0.959,0,0,0,1.85-.109A0.7,0.7,0,0,0,3.75,14a0.688,0.688,0,0,0,.6-0.736,0.959,0.959,0,0,0-1.85-.109"></path>
+</svg>`;
+var indentIcon = `<svg viewBox="0 0 18 18">
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="4" y2="4"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="9" x2="15" y1="9" y2="9"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="14" y2="14"></line>
+  <polyline stroke="currentColor" fill="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" points="3 7 3 11 5 9 3 7"></polyline>
+</svg>`;
+var outdentIcon = `<svg viewBox="0 0 18 18">
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="4" y2="4"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="9" x2="15" y1="9" y2="9"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="14" y2="14"></line>
+  <polyline stroke="currentColor" fill="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" points="5 7 5 11 3 9 5 7"></polyline>
+</svg>`;
+var quoteIcon = `<svg viewBox="2 2 20 20">
+  <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 10.8182L9 10.8182C8.80222 10.8182 8.60888 10.7649 8.44443 10.665C8.27998 10.5651 8.15181 10.4231 8.07612 10.257C8.00043 10.0909 7.98063 9.90808 8.01922 9.73174C8.0578 9.55539 8.15304 9.39341 8.29289 9.26627C8.43275 9.13913 8.61093 9.05255 8.80491 9.01747C8.99889 8.98239 9.19996 9.00039 9.38268 9.0692C9.56541 9.13801 9.72159 9.25453 9.83147 9.40403C9.94135 9.55353 10 9.72929 10 9.90909L10 12.1818C10 12.664 9.78929 13.1265 9.41421 13.4675C9.03914 13.8084 8.53043 14 8 14"></path>
+  <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 10.8182L15 10.8182C14.8022 10.8182 14.6089 10.7649 14.4444 10.665C14.28 10.5651 14.1518 10.4231 14.0761 10.257C14.0004 10.0909 13.9806 9.90808 14.0192 9.73174C14.0578 9.55539 14.153 9.39341 14.2929 9.26627C14.4327 9.13913 14.6109 9.05255 14.8049 9.01747C14.9989 8.98239 15.2 9.00039 15.3827 9.0692C15.5654 9.13801 15.7216 9.25453 15.8315 9.40403C15.9414 9.55353 16 9.72929 16 9.90909L16 12.1818C16 12.664 15.7893 13.1265 15.4142 13.4675C15.0391 13.8084 14.5304 14 14 14"></path>
+</svg>`;
+var taskListIcon = `<svg viewBox="0 0 18 18">
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="16" y1="4" y2="4"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="16" y1="9" y2="9"></line>
+  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="16" y1="14" y2="14"></line>
+  <rect stroke="currentColor" fill="none" stroke-width="1.5" x="2" y="3" width="3" height="3" rx="0.5"></rect>
+  <rect stroke="currentColor" fill="none" stroke-width="1.5" x="2" y="13" width="3" height="3" rx="0.5"></rect>
+  <polyline stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" points="2.65 9.5 3.5 10.5 5 8.5"></polyline>
+</svg>`;
+var uploadIcon = `<svg viewBox="0 0 18 18">
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.25 12.375v1.688A1.688 1.688 0 0 0 3.938 15.75h10.124a1.688 1.688 0 0 0 1.688-1.688V12.375"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.063 6.188L9 2.25l3.938 3.938"></path>
+  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 2.25v10.125"></path>
+</svg>`;
+var eyeIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" fill="none"></path>
+  <circle cx="12" cy="12" r="3" fill="none"></circle>
+</svg>`;
+
+// src/toolbar-buttons.js
+function markerFor(editor, kind) {
+  const options = editor.options || {};
+  if (kind === "italic" && typeof options.italicUsesAsterisk === "boolean") {
+    return options.italicUsesAsterisk ? "*" : "_";
+  }
+  if (kind === "bold" && typeof options.boldUsesUnderscore === "boolean") {
+    return options.boldUsesUnderscore ? "__" : "**";
+  }
+  if (kind === "bullet" && options.bulletMarker) {
+    return options.bulletMarker;
+  }
+  return detectMarkers(editor.textarea.value)[kind] || void 0;
+}
+var toolbarButtons = {
+  bold: {
+    name: "bold",
+    actionId: "toggleBold",
+    icon: boldIcon,
+    title: "Bold",
+    shortcut: "Mod+B",
+    isActive: ({ activeFormats }) => activeFormats.includes("bold"),
+    action: ({ editor }) => {
+      toggleBold(editor.textarea, { marker: markerFor(editor, "bold") });
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  italic: {
+    name: "italic",
+    actionId: "toggleItalic",
+    icon: italicIcon,
+    title: "Italic",
+    shortcut: "Mod+I",
+    isActive: ({ activeFormats }) => activeFormats.includes("italic"),
+    action: ({ editor }) => {
+      toggleItalic(editor.textarea, { marker: markerFor(editor, "italic") });
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  strikethrough: {
+    name: "strikethrough",
+    actionId: "toggleStrikethrough",
+    icon: strikethroughIcon,
+    title: "Strikethrough",
+    isActive: ({ activeFormats }) => activeFormats.includes("strikethrough"),
+    action: ({ editor }) => {
+      toggleStrikethrough(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  code: {
+    name: "code",
+    actionId: "toggleCode",
+    icon: codeIcon,
+    title: "Inline Code",
+    shortcut: "Mod+E",
+    isActive: () => false,
+    action: ({ editor }) => {
+      toggleCode(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  separator: {
+    name: "separator"
+    // No icon, title, or action - special separator element
+  },
+  link: {
+    name: "link",
+    actionId: "insertLink",
+    icon: linkIcon,
+    title: "Insert Link",
+    shortcut: "Mod+K",
+    action: ({ editor }) => {
+      insertLink(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  h1: {
+    name: "h1",
+    actionId: "toggleH1",
+    icon: h1Icon,
+    title: "Heading 1",
+    shortcut: "Mod+Alt+1",
+    isActive: ({ activeFormats }) => activeFormats.includes("header"),
+    action: ({ editor }) => {
+      toggleH1(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  h2: {
+    name: "h2",
+    actionId: "toggleH2",
+    icon: h2Icon,
+    title: "Heading 2",
+    shortcut: "Mod+Alt+2",
+    isActive: ({ activeFormats }) => activeFormats.includes("header-2"),
+    action: ({ editor }) => {
+      toggleH2(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  h3: {
+    name: "h3",
+    actionId: "toggleH3",
+    icon: h3Icon,
+    title: "Heading 3",
+    shortcut: "Mod+Alt+3",
+    isActive: ({ activeFormats }) => activeFormats.includes("header-3"),
+    action: ({ editor }) => {
+      toggleH3(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  h4: {
+    name: "h4",
+    actionId: "toggleH4",
+    icon: h4Icon,
+    title: "Heading 4",
+    isActive: ({ activeFormats }) => activeFormats.includes("header-4"),
+    action: ({ editor }) => {
+      toggleH4(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  h5: {
+    name: "h5",
+    actionId: "toggleH5",
+    icon: h5Icon,
+    title: "Heading 5",
+    isActive: ({ activeFormats }) => activeFormats.includes("header-5"),
+    action: ({ editor }) => {
+      toggleH5(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  h6: {
+    name: "h6",
+    actionId: "toggleH6",
+    icon: h6Icon,
+    title: "Heading 6",
+    isActive: ({ activeFormats }) => activeFormats.includes("header-6"),
+    action: ({ editor }) => {
+      toggleH6(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  bulletList: {
+    name: "bulletList",
+    actionId: "toggleBulletList",
+    icon: bulletListIcon,
+    title: "Bullet List",
+    shortcut: "Mod+Shift+8",
+    isActive: ({ activeFormats }) => activeFormats.includes("bullet-list"),
+    action: ({ editor }) => {
+      toggleBulletList(editor.textarea, { marker: markerFor(editor, "bullet") });
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  orderedList: {
+    name: "orderedList",
+    actionId: "toggleNumberedList",
+    icon: orderedListIcon,
+    title: "Numbered List",
+    shortcut: "Mod+Shift+7",
+    isActive: ({ activeFormats }) => activeFormats.includes("numbered-list"),
+    action: ({ editor }) => {
+      toggleNumberedList(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  taskList: {
+    name: "taskList",
+    actionId: "toggleTaskList",
+    icon: taskListIcon,
+    title: "Task List",
+    shortcut: "Mod+Shift+9",
+    isActive: ({ activeFormats }) => activeFormats.includes("task-list"),
+    action: ({ editor }) => {
+      if (toggleTaskList) {
+        toggleTaskList(editor.textarea);
+        editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  },
+  outdent: {
+    name: "outdent",
+    actionId: "outdent",
+    icon: outdentIcon,
+    title: "Outdent",
+    shortcut: "Mod+[",
+    action: ({ editor }) => {
+      editor.outdentSelection();
+    }
+  },
+  indent: {
+    name: "indent",
+    actionId: "indent",
+    icon: indentIcon,
+    title: "Indent",
+    shortcut: "Mod+]",
+    action: ({ editor }) => {
+      editor.indentSelection();
+    }
+  },
+  quote: {
+    name: "quote",
+    actionId: "toggleQuote",
+    icon: quoteIcon,
+    title: "Quote",
+    shortcut: "Mod+Shift+.",
+    isActive: ({ activeFormats }) => activeFormats.includes("quote"),
+    action: ({ editor }) => {
+      toggleQuote(editor.textarea);
+      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  upload: {
+    name: "upload",
+    actionId: "uploadFile",
+    icon: uploadIcon,
+    title: "Upload File",
+    action: ({ editor }) => {
+      var _a, _b;
+      if (!((_a = editor.options.fileUpload) == null ? void 0 : _a.enabled))
+        return;
+      const input = document.createElement("input");
+      input.type = "file";
+      input.multiple = true;
+      if (((_b = editor.options.fileUpload.mimeTypes) == null ? void 0 : _b.length) > 0) {
+        input.accept = editor.options.fileUpload.mimeTypes.join(",");
+      }
+      input.onchange = () => {
+        var _a2;
+        if (!((_a2 = input.files) == null ? void 0 : _a2.length))
+          return;
+        const dt = new DataTransfer();
+        for (const f of input.files)
+          dt.items.add(f);
+        editor._handleDataTransfer(dt);
+      };
+      input.click();
+    }
+  },
+  viewMode: {
+    name: "viewMode",
+    icon: eyeIcon,
+    title: "View mode"
+    // Special: handled internally by Toolbar class as dropdown
+    // No action property - dropdown behavior is internal
+  }
+};
+var defaultToolbarButtons = [
+  toolbarButtons.bold,
+  toolbarButtons.italic,
+  toolbarButtons.code,
+  toolbarButtons.separator,
+  toolbarButtons.link,
+  toolbarButtons.separator,
+  toolbarButtons.h1,
+  toolbarButtons.h2,
+  toolbarButtons.h3,
+  toolbarButtons.separator,
+  toolbarButtons.bulletList,
+  toolbarButtons.orderedList,
+  toolbarButtons.taskList,
+  toolbarButtons.separator,
+  toolbarButtons.outdent,
+  toolbarButtons.indent,
+  toolbarButtons.separator,
+  toolbarButtons.quote,
+  toolbarButtons.separator,
+  toolbarButtons.viewMode
+];
+
+// src/labels.js
+var isWord = (value) => typeof value === "string" && value.trim() !== "";
+var isObject = (value) => value !== null && typeof value === "object";
+var buttonTitles = {};
+Object.keys(toolbarButtons).forEach((name) => {
+  if (toolbarButtons[name].title)
+    buttonTitles[name] = toolbarButtons[name].title;
+});
+var defaultLabels = Object.freeze({
+  toolbar: "Formatting toolbar",
+  viewModes: Object.freeze({
+    normal: "Normal Edit",
+    plain: "Plain Textarea",
+    preview: "Preview Mode"
+  }),
+  buttons: Object.freeze(buttonTitles)
+});
+function resolveLabels(labels) {
+  const given = labels || {};
+  const givenViewModes = isObject(given.viewModes) ? given.viewModes : {};
+  const givenButtons = isObject(given.buttons) ? given.buttons : {};
+  const viewModes = {};
+  Object.keys(defaultLabels.viewModes).forEach((mode) => {
+    viewModes[mode] = isWord(givenViewModes[mode]) ? givenViewModes[mode] : defaultLabels.viewModes[mode];
+  });
+  const buttons = /* @__PURE__ */ Object.create(null);
+  Object.keys(givenButtons).forEach((name) => {
+    if (isWord(givenButtons[name]))
+      buttons[name] = givenButtons[name];
+  });
+  return {
+    toolbar: isWord(given.toolbar) ? given.toolbar : defaultLabels.toolbar,
+    viewModes,
+    buttons
+  };
+}
 
 // src/toolbar.js
 var Toolbar = class {
@@ -3794,6 +4334,7 @@ var Toolbar = class {
     this.activeDropdown = null;
     this.activeDropdownButton = null;
     this.toolbarButtons = options.toolbarButtons || [];
+    this.labels = options.labels || resolveLabels();
   }
   /**
    * Create and render toolbar
@@ -3804,7 +4345,7 @@ var Toolbar = class {
     this.editor._markChrome(this.container);
     this.container.id = this.getInstanceElementId("toolbar");
     this.container.setAttribute("role", "toolbar");
-    this.container.setAttribute("aria-label", "Formatting toolbar");
+    this.container.setAttribute("aria-label", this.labels.toolbar);
     this.container.setAttribute("aria-controls", this.editor.textarea.id);
     this.toolbarButtons.forEach((buttonConfig) => {
       if (buttonConfig.name === "separator") {
@@ -3936,6 +4477,12 @@ var Toolbar = class {
     return separator;
   }
   /**
+   * A button's title: the labels option's word for its name, else the title it was defined with
+   */
+  getButtonTitle(buttonConfig) {
+    return this.labels.buttons[buttonConfig.name] || buttonConfig.title || "";
+  }
+  /**
    * Create a toolbar button
    */
   createButton(buttonConfig) {
@@ -3943,11 +4490,12 @@ var Toolbar = class {
     button.className = "overtype-toolbar-button";
     button.type = "button";
     button.setAttribute("data-button", buttonConfig.name);
-    const title = buttonConfig.title || "";
+    const title = this.getButtonTitle(buttonConfig);
     const label = buttonConfig.shortcut ? `${title} (${formatShortcut(buttonConfig.shortcut)})`.trim() : title;
     button.title = label;
     button.setAttribute("aria-label", label || buttonConfig.name);
     button.innerHTML = this.sanitizeSVG(buttonConfig.icon || "");
+    this.hideIconsFromAssistiveTech(button);
     if (buttonConfig.name === "viewMode") {
       button.classList.add("has-dropdown");
       button.dataset.dropdown = "true";
@@ -4017,6 +4565,15 @@ var Toolbar = class {
     return cleaned;
   }
   /**
+   * The button's aria-label names it, so its SVG icons are decorative
+   */
+  hideIconsFromAssistiveTech(button) {
+    button.querySelectorAll("svg").forEach((icon) => {
+      icon.setAttribute("aria-hidden", "true");
+      icon.setAttribute("focusable", "false");
+    });
+  }
+  /**
    * Toggle view mode dropdown (internal implementation)
    * Not exposed to users - viewMode button behavior is fixed
    */
@@ -4034,6 +4591,9 @@ var Toolbar = class {
     this.closeViewModeDropdown(button);
     button.classList.add("dropdown-active");
     const dropdown = this.createViewModeDropdown(button);
+    const { direction } = window.getComputedStyle(this.editor.container);
+    if (direction)
+      dropdown.setAttribute("dir", direction);
     const rect = button.getBoundingClientRect();
     dropdown.style.position = "absolute";
     dropdown.style.top = `${rect.bottom + 5}px`;
@@ -4085,14 +4645,15 @@ var Toolbar = class {
     this.editor._markChrome(dropdown);
     dropdown.id = this.getInstanceElementId("toolbar-view-mode-menu");
     dropdown.setAttribute("role", "menu");
-    dropdown.setAttribute("aria-label", "View mode");
+    const viewModeButton = this.toolbarButtons.find((buttonConfig) => buttonConfig.name === "viewMode");
+    dropdown.setAttribute("aria-label", viewModeButton && this.getButtonTitle(viewModeButton) || defaultLabels.buttons.viewMode);
     dropdown.addEventListener("keydown", (e) => {
       this.onViewModeMenuKeydown(e, button);
     });
     const items = [
-      { id: "normal", label: "Normal Edit", icon: "\u2713" },
-      { id: "plain", label: "Plain Textarea", icon: "\u2713" },
-      { id: "preview", label: "Preview Mode", icon: "\u2713" }
+      { id: "normal", label: this.labels.viewModes.normal, icon: "\u2713" },
+      { id: "plain", label: this.labels.viewModes.plain, icon: "\u2713" },
+      { id: "preview", label: this.labels.viewModes.preview, icon: "\u2713" }
     ];
     const currentMode = this.editor.container.dataset.mode || "normal";
     items.forEach((item) => {
@@ -4232,6 +4793,9 @@ var Toolbar = class {
     if (this.container) {
       this.container.classList.add("overtype-toolbar-hidden");
     }
+  }
+  isHidden() {
+    return Boolean(this.container && this.container.classList.contains("overtype-toolbar-hidden"));
   }
   /**
    * Destroy toolbar and cleanup
@@ -5823,316 +6387,6 @@ var LinkTooltip = class {
   }
 };
 
-// src/icons.js
-var boldIcon = `<svg viewBox="0 0 18 18">
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5,4H9.5A2.5,2.5,0,0,1,12,6.5v0A2.5,2.5,0,0,1,9.5,9H5A0,0,0,0,1,5,9V4A0,0,0,0,1,5,4Z"></path>
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5,9h5.5A2.5,2.5,0,0,1,13,11.5v0A2.5,2.5,0,0,1,10.5,14H5a0,0,0,0,1,0,0V9A0,0,0,0,1,5,9Z"></path>
-</svg>`;
-var italicIcon = `<svg viewBox="0 0 18 18">
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="13" y1="4" y2="4"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="5" x2="11" y1="14" y2="14"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="10" y1="14" y2="4"></line>
-</svg>`;
-var h1Icon = `<svg viewBox="0 0 18 18">
-  <path fill="currentColor" d="M10,4V14a1,1,0,0,1-2,0V10H3v4a1,1,0,0,1-2,0V4A1,1,0,0,1,3,4V8H8V4a1,1,0,0,1,2,0Zm6.06787,9.209H14.98975V7.59863a.54085.54085,0,0,0-.605-.60547h-.62744a1.01119,1.01119,0,0,0-.748.29688L11.645,8.56641a.5435.5435,0,0,0-.022.8584l.28613.30762a.53861.53861,0,0,0,.84717.0332l.09912-.08789a1.2137,1.2137,0,0,0,.2417-.35254h.02246s-.01123.30859-.01123.60547V13.209H12.041a.54085.54085,0,0,0-.605.60547v.43945a.54085.54085,0,0,0,.605.60547h4.02686a.54085.54085,0,0,0,.605-.60547v-.43945A.54085.54085,0,0,0,16.06787,13.209Z"></path>
-</svg>`;
-var h2Icon = `<svg viewBox="0 0 18 18">
-  <path fill="currentColor" d="M16.73975,13.81445v.43945a.54085.54085,0,0,1-.605.60547H11.855a.58392.58392,0,0,1-.64893-.60547V14.0127c0-2.90527,3.39941-3.42187,3.39941-4.55469a.77675.77675,0,0,0-.84717-.78125,1.17684,1.17684,0,0,0-.83594.38477c-.2749.26367-.561.374-.85791.13184l-.4292-.34082c-.30811-.24219-.38525-.51758-.1543-.81445a2.97155,2.97155,0,0,1,2.45361-1.17676,2.45393,2.45393,0,0,1,2.68408,2.40918c0,2.45312-3.1792,2.92676-3.27832,3.93848h2.79443A.54085.54085,0,0,1,16.73975,13.81445ZM9,3A.99974.99974,0,0,0,8,4V8H3V4A1,1,0,0,0,1,4V14a1,1,0,0,0,2,0V10H8v4a1,1,0,0,0,2,0V4A.99974.99974,0,0,0,9,3Z"></path>
-</svg>`;
-var h3Icon = `<svg viewBox="0 0 18 18">
-  <path fill="currentColor" d="M16.65186,12.30664a2.6742,2.6742,0,0,1-2.915,2.68457,3.96592,3.96592,0,0,1-2.25537-.6709.56007.56007,0,0,1-.13232-.83594L11.64648,13c.209-.34082.48389-.36328.82471-.1543a2.32654,2.32654,0,0,0,1.12256.33008c.71484,0,1.12207-.35156,1.12207-.78125,0-.61523-.61621-.86816-1.46338-.86816H13.2085a.65159.65159,0,0,1-.68213-.41895l-.05518-.10937a.67114.67114,0,0,1,.14307-.78125l.71533-.86914a8.55289,8.55289,0,0,1,.68213-.7373V8.58887a3.93913,3.93913,0,0,1-.748.05469H11.9873a.54085.54085,0,0,1-.605-.60547V7.59863a.54085.54085,0,0,1,.605-.60547h3.75146a.53773.53773,0,0,1,.60547.59375v.17676a1.03723,1.03723,0,0,1-.27539.748L14.74854,10.0293A2.31132,2.31132,0,0,1,16.65186,12.30664ZM9,3A.99974.99974,0,0,0,8,4V8H3V4A1,1,0,0,0,1,4V14a1,1,0,0,0,2,0V10H8v4a1,1,0,0,0,2,0V4A.99974.99974,0,0,0,9,3Z"></path>
-</svg>`;
-var linkIcon = `<svg viewBox="0 0 18 18">
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="11" y1="7" y2="11"></line>
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.9,4.577a3.476,3.476,0,0,1,.36,4.679A3.476,3.476,0,0,1,4.577,8.9C3.185,7.5,2.035,6.4,4.217,4.217S7.5,3.185,8.9,4.577Z"></path>
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.423,9.1a3.476,3.476,0,0,0-4.679-.36,3.476,3.476,0,0,0,.36,4.679c1.392,1.392,2.5,2.542,4.679.36S14.815,10.5,13.423,9.1Z"></path>
-</svg>`;
-var codeIcon = `<svg viewBox="0 0 18 18">
-  <polyline stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="5 7 3 9 5 11"></polyline>
-  <polyline stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" points="13 7 15 9 13 11"></polyline>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="10" x2="8" y1="5" y2="13"></line>
-</svg>`;
-var bulletListIcon = `<svg viewBox="0 0 18 18">
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="6" x2="15" y1="4" y2="4"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="6" x2="15" y1="9" y2="9"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="6" x2="15" y1="14" y2="14"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="3" y1="4" y2="4"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="3" y1="9" y2="9"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="3" y1="14" y2="14"></line>
-</svg>`;
-var orderedListIcon = `<svg viewBox="0 0 18 18">
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="15" y1="4" y2="4"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="15" y1="9" y2="9"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="7" x2="15" y1="14" y2="14"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" x1="2.5" x2="4.5" y1="5.5" y2="5.5"></line>
-  <path fill="currentColor" d="M3.5,6A0.5,0.5,0,0,1,3,5.5V3.085l-0.276.138A0.5,0.5,0,0,1,2.053,3c-0.124-.247-0.023-0.324.224-0.447l1-.5A0.5,0.5,0,0,1,4,2.5v3A0.5,0.5,0,0,1,3.5,6Z"></path>
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4.5,10.5h-2c0-.234,1.85-1.076,1.85-2.234A0.959,0.959,0,0,0,2.5,8.156"></path>
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M2.5,14.846a0.959,0.959,0,0,0,1.85-.109A0.7,0.7,0,0,0,3.75,14a0.688,0.688,0,0,0,.6-0.736,0.959,0.959,0,0,0-1.85-.109"></path>
-</svg>`;
-var indentIcon = `<svg viewBox="0 0 18 18">
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="4" y2="4"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="9" x2="15" y1="9" y2="9"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="14" y2="14"></line>
-  <polyline stroke="currentColor" fill="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" points="3 7 3 11 5 9 3 7"></polyline>
-</svg>`;
-var outdentIcon = `<svg viewBox="0 0 18 18">
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="4" y2="4"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="9" x2="15" y1="9" y2="9"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="3" x2="15" y1="14" y2="14"></line>
-  <polyline stroke="currentColor" fill="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" points="5 7 5 11 3 9 5 7"></polyline>
-</svg>`;
-var quoteIcon = `<svg viewBox="2 2 20 20">
-  <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 10.8182L9 10.8182C8.80222 10.8182 8.60888 10.7649 8.44443 10.665C8.27998 10.5651 8.15181 10.4231 8.07612 10.257C8.00043 10.0909 7.98063 9.90808 8.01922 9.73174C8.0578 9.55539 8.15304 9.39341 8.29289 9.26627C8.43275 9.13913 8.61093 9.05255 8.80491 9.01747C8.99889 8.98239 9.19996 9.00039 9.38268 9.0692C9.56541 9.13801 9.72159 9.25453 9.83147 9.40403C9.94135 9.55353 10 9.72929 10 9.90909L10 12.1818C10 12.664 9.78929 13.1265 9.41421 13.4675C9.03914 13.8084 8.53043 14 8 14"></path>
-  <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 10.8182L15 10.8182C14.8022 10.8182 14.6089 10.7649 14.4444 10.665C14.28 10.5651 14.1518 10.4231 14.0761 10.257C14.0004 10.0909 13.9806 9.90808 14.0192 9.73174C14.0578 9.55539 14.153 9.39341 14.2929 9.26627C14.4327 9.13913 14.6109 9.05255 14.8049 9.01747C14.9989 8.98239 15.2 9.00039 15.3827 9.0692C15.5654 9.13801 15.7216 9.25453 15.8315 9.40403C15.9414 9.55353 16 9.72929 16 9.90909L16 12.1818C16 12.664 15.7893 13.1265 15.4142 13.4675C15.0391 13.8084 14.5304 14 14 14"></path>
-</svg>`;
-var taskListIcon = `<svg viewBox="0 0 18 18">
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="16" y1="4" y2="4"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="16" y1="9" y2="9"></line>
-  <line stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" x1="8" x2="16" y1="14" y2="14"></line>
-  <rect stroke="currentColor" fill="none" stroke-width="1.5" x="2" y="3" width="3" height="3" rx="0.5"></rect>
-  <rect stroke="currentColor" fill="none" stroke-width="1.5" x="2" y="13" width="3" height="3" rx="0.5"></rect>
-  <polyline stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" points="2.65 9.5 3.5 10.5 5 8.5"></polyline>
-</svg>`;
-var uploadIcon = `<svg viewBox="0 0 18 18">
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.25 12.375v1.688A1.688 1.688 0 0 0 3.938 15.75h10.124a1.688 1.688 0 0 0 1.688-1.688V12.375"></path>
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.063 6.188L9 2.25l3.938 3.938"></path>
-  <path stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 2.25v10.125"></path>
-</svg>`;
-var eyeIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" fill="none"></path>
-  <circle cx="12" cy="12" r="3" fill="none"></circle>
-</svg>`;
-
-// src/toolbar-buttons.js
-function markerFor(editor, kind) {
-  const options = editor.options || {};
-  if (kind === "italic" && typeof options.italicUsesAsterisk === "boolean") {
-    return options.italicUsesAsterisk ? "*" : "_";
-  }
-  if (kind === "bold" && typeof options.boldUsesUnderscore === "boolean") {
-    return options.boldUsesUnderscore ? "__" : "**";
-  }
-  if (kind === "bullet" && options.bulletMarker) {
-    return options.bulletMarker;
-  }
-  return detectMarkers(editor.textarea.value)[kind] || void 0;
-}
-var toolbarButtons = {
-  bold: {
-    name: "bold",
-    actionId: "toggleBold",
-    icon: boldIcon,
-    title: "Bold",
-    shortcut: "Mod+B",
-    isActive: ({ activeFormats }) => activeFormats.includes("bold"),
-    action: ({ editor }) => {
-      toggleBold(editor.textarea, { marker: markerFor(editor, "bold") });
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  italic: {
-    name: "italic",
-    actionId: "toggleItalic",
-    icon: italicIcon,
-    title: "Italic",
-    shortcut: "Mod+I",
-    isActive: ({ activeFormats }) => activeFormats.includes("italic"),
-    action: ({ editor }) => {
-      toggleItalic(editor.textarea, { marker: markerFor(editor, "italic") });
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  code: {
-    name: "code",
-    actionId: "toggleCode",
-    icon: codeIcon,
-    title: "Inline Code",
-    shortcut: "Mod+E",
-    isActive: () => false,
-    action: ({ editor }) => {
-      toggleCode(editor.textarea);
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  separator: {
-    name: "separator"
-    // No icon, title, or action - special separator element
-  },
-  link: {
-    name: "link",
-    actionId: "insertLink",
-    icon: linkIcon,
-    title: "Insert Link",
-    shortcut: "Mod+K",
-    action: ({ editor }) => {
-      insertLink(editor.textarea);
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  h1: {
-    name: "h1",
-    actionId: "toggleH1",
-    icon: h1Icon,
-    title: "Heading 1",
-    shortcut: "Mod+Alt+1",
-    isActive: ({ activeFormats }) => activeFormats.includes("header"),
-    action: ({ editor }) => {
-      toggleH1(editor.textarea);
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  h2: {
-    name: "h2",
-    actionId: "toggleH2",
-    icon: h2Icon,
-    title: "Heading 2",
-    shortcut: "Mod+Alt+2",
-    isActive: ({ activeFormats }) => activeFormats.includes("header-2"),
-    action: ({ editor }) => {
-      toggleH2(editor.textarea);
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  h3: {
-    name: "h3",
-    actionId: "toggleH3",
-    icon: h3Icon,
-    title: "Heading 3",
-    shortcut: "Mod+Alt+3",
-    isActive: ({ activeFormats }) => activeFormats.includes("header-3"),
-    action: ({ editor }) => {
-      toggleH3(editor.textarea);
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  bulletList: {
-    name: "bulletList",
-    actionId: "toggleBulletList",
-    icon: bulletListIcon,
-    title: "Bullet List",
-    shortcut: "Mod+Shift+8",
-    isActive: ({ activeFormats }) => activeFormats.includes("bullet-list"),
-    action: ({ editor }) => {
-      toggleBulletList(editor.textarea, { marker: markerFor(editor, "bullet") });
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  orderedList: {
-    name: "orderedList",
-    actionId: "toggleNumberedList",
-    icon: orderedListIcon,
-    title: "Numbered List",
-    shortcut: "Mod+Shift+7",
-    isActive: ({ activeFormats }) => activeFormats.includes("numbered-list"),
-    action: ({ editor }) => {
-      toggleNumberedList(editor.textarea);
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  taskList: {
-    name: "taskList",
-    actionId: "toggleTaskList",
-    icon: taskListIcon,
-    title: "Task List",
-    shortcut: "Mod+Shift+9",
-    isActive: ({ activeFormats }) => activeFormats.includes("task-list"),
-    action: ({ editor }) => {
-      if (toggleTaskList) {
-        toggleTaskList(editor.textarea);
-        editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    }
-  },
-  outdent: {
-    name: "outdent",
-    actionId: "outdent",
-    icon: outdentIcon,
-    title: "Outdent",
-    shortcut: "Mod+[",
-    action: ({ editor }) => {
-      editor.outdentSelection();
-    }
-  },
-  indent: {
-    name: "indent",
-    actionId: "indent",
-    icon: indentIcon,
-    title: "Indent",
-    shortcut: "Mod+]",
-    action: ({ editor }) => {
-      editor.indentSelection();
-    }
-  },
-  quote: {
-    name: "quote",
-    actionId: "toggleQuote",
-    icon: quoteIcon,
-    title: "Quote",
-    shortcut: "Mod+Shift+.",
-    isActive: ({ activeFormats }) => activeFormats.includes("quote"),
-    action: ({ editor }) => {
-      toggleQuote(editor.textarea);
-      editor.textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  },
-  upload: {
-    name: "upload",
-    actionId: "uploadFile",
-    icon: uploadIcon,
-    title: "Upload File",
-    action: ({ editor }) => {
-      var _a, _b;
-      if (!((_a = editor.options.fileUpload) == null ? void 0 : _a.enabled))
-        return;
-      const input = document.createElement("input");
-      input.type = "file";
-      input.multiple = true;
-      if (((_b = editor.options.fileUpload.mimeTypes) == null ? void 0 : _b.length) > 0) {
-        input.accept = editor.options.fileUpload.mimeTypes.join(",");
-      }
-      input.onchange = () => {
-        var _a2;
-        if (!((_a2 = input.files) == null ? void 0 : _a2.length))
-          return;
-        const dt = new DataTransfer();
-        for (const f of input.files)
-          dt.items.add(f);
-        editor._handleDataTransfer(dt);
-      };
-      input.click();
-    }
-  },
-  viewMode: {
-    name: "viewMode",
-    icon: eyeIcon,
-    title: "View mode"
-    // Special: handled internally by Toolbar class as dropdown
-    // No action property - dropdown behavior is internal
-  }
-};
-var defaultToolbarButtons = [
-  toolbarButtons.bold,
-  toolbarButtons.italic,
-  toolbarButtons.code,
-  toolbarButtons.separator,
-  toolbarButtons.link,
-  toolbarButtons.separator,
-  toolbarButtons.h1,
-  toolbarButtons.h2,
-  toolbarButtons.h3,
-  toolbarButtons.separator,
-  toolbarButtons.bulletList,
-  toolbarButtons.orderedList,
-  toolbarButtons.taskList,
-  toolbarButtons.separator,
-  toolbarButtons.outdent,
-  toolbarButtons.indent,
-  toolbarButtons.separator,
-  toolbarButtons.quote,
-  toolbarButtons.separator,
-  toolbarButtons.viewMode
-];
-
 // src/overtype.js
 var _isSafariCache;
 function isSafariBrowser() {
@@ -6169,10 +6423,25 @@ function normalizeButtons(buttons) {
     shortcut: (btn == null ? void 0 : btn.shortcut) || null
   }));
 }
+function writingDirection(dir) {
+  const value = String(dir).trim().toLowerCase();
+  return value === "rtl" || value === "auto" ? value : "ltr";
+}
+var HEIGHT_LIMIT_PATTERN = /^\s*(\d+\.?\d*|\.\d+)\s*(px|rem|em|vh|vw|vmin|vmax)?\s*$/i;
+var warnedHeightLimits = /* @__PURE__ */ new Set();
+function singleSafeUrl(text) {
+  const url = text.trim();
+  if (/\s/.test(url) || !MarkdownParser.hasSafeProtocol(url))
+    return null;
+  return /^[a-z]+:\/*[^/]/i.test(url) ? url : null;
+}
 var ACTION_FEATURES = {
   toggleH1: "h1",
   toggleH2: "h2",
   toggleH3: "h3",
+  toggleH4: "h4",
+  toggleH5: "h5",
+  toggleH6: "h6",
   toggleBulletList: "lists",
   toggleNumberedList: "lists",
   toggleTaskList: "tasks",
@@ -6278,6 +6547,8 @@ var _OverType = class _OverType {
       proportional: false,
       // Keep letter widths the same in bold and italic, for a proportional fontFamily
       padding: "16px",
+      dir: "ltr",
+      // Writing direction: 'ltr', 'rtl', or 'auto' to follow the page around the editor
       // Mobile styles
       mobile: {
         fontSize: "16px",
@@ -6309,16 +6580,20 @@ var _OverType = class _OverType {
       toolbar: false,
       toolbarButtons: null,
       // Defaults to defaultToolbarButtons if toolbar: true
+      labels: null,
+      // Toolbar words in another language: { toolbar, viewModes, buttons }. English fills what is left out
       statsFormatter: null,
       smartLists: true,
       // Enable smart list continuation
+      linkPaste: true,
+      // Turn a URL pasted over selected text into a Markdown link
       clickToToggleTasks: false,
       codeHighlighter: null,
       // Per-instance code highlighter
       customSyntax: null,
       // Per-instance custom syntax processor (false skips the global one)
       disable: [],
-      // Line-level features to render as plain text: h1, h2, h3, headings, lists, tasks, blockquote, code, hr
+      // Line-level features to render as plain text: h1 to h6, headings, lists, tasks, blockquote, code, hr
       italicUsesAsterisk: null,
       // true writes *italic*, false writes _italic_, null matches the document
       boldUsesUnderscore: null,
@@ -6561,7 +6836,7 @@ var _OverType = class _OverType {
       }
     }
     toolbarButtons2 = this._withoutDisabledButtons(toolbarButtons2);
-    this.toolbar = new Toolbar(this, { toolbarButtons: toolbarButtons2 });
+    this.toolbar = new Toolbar(this, { toolbarButtons: toolbarButtons2, labels: resolveLabels(this.options.labels) });
     this.toolbar.create();
     this._toolbarSelectionListener = () => {
       if (this.toolbar) {
@@ -6597,7 +6872,13 @@ var _OverType = class _OverType {
    */
   _rebuildActionsMap() {
     var _a;
-    this.actionsById = buildActionsMap(defaultToolbarButtons);
+    this.actionsById = buildActionsMap([
+      ...defaultToolbarButtons,
+      toolbarButtons.strikethrough,
+      toolbarButtons.h4,
+      toolbarButtons.h5,
+      toolbarButtons.h6
+    ]);
     if (this.options.toolbarButtons) {
       Object.assign(this.actionsById, buildActionsMap(this.options.toolbarButtons));
     }
@@ -6633,11 +6914,28 @@ var _OverType = class _OverType {
     }
   }
   /**
+   * Give the container, the textarea and the preview the direction from the dir option.
+   * The stylesheet reads it from the container alone, so the two text layers cannot differ.
+   * 'auto' removes the attribute: all three then take the direction of the page around the editor.
+   * @private
+   */
+  _applyDirection() {
+    const dir = writingDirection(this.options.dir);
+    [this.container, this.textarea, this.preview].forEach((element) => {
+      if (dir === "auto") {
+        element.removeAttribute("dir");
+      } else {
+        element.setAttribute("dir", dir);
+      }
+    });
+  }
+  /**
    * Apply options to the editor
    * @private
    */
   _applyOptions() {
     this._applyInstanceCSSVars();
+    this._applyDirection();
     if (this.options.autofocus) {
       this.textarea.focus();
     }
@@ -6664,6 +6962,11 @@ var _OverType = class _OverType {
       this._initFileUpload();
     } else if (!this.options.fileUpload && this.fileUploadInitialized) {
       this._destroyFileUpload();
+    }
+    if (this.options.linkPaste && !this.linkPasteInitialized) {
+      this._initLinkPaste();
+    } else if (!this.options.linkPaste && this.linkPasteInitialized) {
+      this._destroyLinkPaste();
     }
     this.updatePreview();
   }
@@ -6808,6 +7111,77 @@ var _OverType = class _OverType {
     this._uploadedFiles = null;
     this.fileUploadInitialized = false;
   }
+  _initLinkPaste() {
+    this._plainPasteArmed = false;
+    this._boundHandleLinkPaste = this._handleLinkPaste.bind(this);
+    this._boundTrackPlainPaste = this._trackPlainPasteShortcut.bind(this);
+    this.textarea.addEventListener("paste", this._boundHandleLinkPaste);
+    this.textarea.addEventListener("keydown", this._boundTrackPlainPaste);
+    this.textarea.addEventListener("keyup", this._boundTrackPlainPaste);
+    this.linkPasteInitialized = true;
+  }
+  _destroyLinkPaste() {
+    this.textarea.removeEventListener("paste", this._boundHandleLinkPaste);
+    this.textarea.removeEventListener("keydown", this._boundTrackPlainPaste);
+    this.textarea.removeEventListener("keyup", this._boundTrackPlainPaste);
+    this._boundHandleLinkPaste = null;
+    this._boundTrackPlainPaste = null;
+    this._plainPasteArmed = false;
+    this.linkPasteInitialized = false;
+  }
+  /**
+   * Cmd+Shift+V on a Mac (Ctrl+Shift+V elsewhere) makes the paste it triggers a plain one.
+   * Any other key press or release clears it, so it covers one paste.
+   * @private
+   */
+  _trackPlainPasteShortcut(event) {
+    const modKey = isMacPlatform() ? event.metaKey : event.ctrlKey;
+    this._plainPasteArmed = event.type === "keydown" && modKey && event.shiftKey && (event.key.toLowerCase() === "v" || event.code === "KeyV");
+  }
+  /**
+   * Turn a single safe URL pasted over selected text into [selected text](url).
+   * Pastes that carry files belong to the file paste handler.
+   * @private
+   */
+  _handleLinkPaste(event) {
+    var _a;
+    const plainPaste = this._plainPasteArmed;
+    this._plainPasteArmed = false;
+    if (plainPaste || event.defaultPrevented || !this._canEditTextarea())
+      return;
+    const clipboard = event.clipboardData;
+    if (!clipboard || ((_a = clipboard.files) == null ? void 0 : _a.length))
+      return;
+    const url = singleSafeUrl(clipboard.getData("text/plain") || "");
+    const target = url && this._linkPasteTarget(url);
+    if (!target)
+      return;
+    event.preventDefault();
+    this._replaceRange(target.start, target.end, target.markdown);
+  }
+  /**
+   * Find the text a pasted URL links: the selection without its outer spaces.
+   * @private
+   * @returns {{start: number, end: number, markdown: string}|null} Null when the paste stays a normal paste
+   */
+  _linkPasteTarget(url) {
+    const { selectionStart, selectionEnd, value } = this.textarea;
+    const selected = value.slice(selectionStart, selectionEnd);
+    const text = selected.trim();
+    if (!text || singleSafeUrl(text))
+      return null;
+    const start = selectionStart + selected.indexOf(text);
+    const end = start + text.length;
+    const fences = !this._disabledFeatures().has("code");
+    const touchesLink = MarkdownParser.findRenderableLinks(value, { allowEmptyText: true, fences }).some((link2) => link2.start < end && link2.end > start);
+    if (touchesLink)
+      return null;
+    const markdown = `[${text}](${url})`;
+    const pasted = value.slice(0, start) + markdown + value.slice(end);
+    const link = MarkdownParser.findRenderableLinks(pasted, { fences }).find((found) => found.start === start);
+    const isLink = link && !link.image && link.destination.value === url;
+    return isLink ? { start, end, markdown } : null;
+  }
   _handleTaskClick(event) {
     if (!this.options.clickToToggleTasks || event.button !== 0 || !this._canEditTextarea() || this.container.dataset.mode === "preview")
       return;
@@ -6855,31 +7229,40 @@ var _OverType = class _OverType {
           const direction = textarea.selectionDirection;
           const position = offset3 + match[1].length;
           textarea.focus();
-          textarea.setSelectionRange(position, position + 1);
-          const replacement = match[2] === " " ? "x" : " ";
-          let inputFired = false;
-          const trackInput = () => {
-            inputFired = true;
-          };
-          textarea.addEventListener("input", trackInput);
-          let inserted = false;
-          try {
-            inserted = document.execCommand("insertText", false, replacement);
-          } catch (_) {
-          } finally {
-            textarea.removeEventListener("input", trackInput);
-          }
-          if (!inserted) {
-            textarea.setRangeText(replacement, position, position + 1, "preserve");
-          }
-          if (!inputFired) {
-            textarea.dispatchEvent(new Event("input", { bubbles: true }));
-          }
+          this._replaceRange(position, position + 1, match[2] === " " ? "x" : " ");
           textarea.setSelectionRange(start, end, direction);
           return;
         }
       }
       offset3 += line.length + 1;
+    }
+  }
+  /**
+   * Replace a range of the textarea and leave the cursor after the new text.
+   * Uses execCommand to keep native undo history, falls back to setRangeText,
+   * and fires one input event either way.
+   * @private
+   */
+  _replaceRange(start, end, text) {
+    const textarea = this.textarea;
+    let inputFired = false;
+    const trackInput = () => {
+      inputFired = true;
+    };
+    textarea.setSelectionRange(start, end);
+    textarea.addEventListener("input", trackInput);
+    let inserted = false;
+    try {
+      inserted = document.execCommand("insertText", false, text);
+    } catch (_) {
+    } finally {
+      textarea.removeEventListener("input", trackInput);
+    }
+    if (!inserted) {
+      textarea.setRangeText(text, start, end, "end");
+    }
+    if (!inputFired) {
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
     }
   }
   insertAtCursor(text) {
@@ -7349,13 +7732,16 @@ var _OverType = class _OverType {
     const prevToolbarButtons = (_a = this.options) == null ? void 0 : _a.toolbarButtons;
     const prevDisable = (_b = this.options) == null ? void 0 : _b.disable;
     this.options = this._mergeOptions({ ...this.options, ...options });
-    const toolbarNeedsRebuild = this.toolbar && this.options.toolbar && (toolbarButtonsChanged(prevToolbarButtons, this.options.toolbarButtons) || String(prevDisable) !== String(this.options.disable));
+    const toolbarNeedsRebuild = this.toolbar && this.options.toolbar && (toolbarButtonsChanged(prevToolbarButtons, this.options.toolbarButtons) || String(prevDisable) !== String(this.options.disable) || JSON.stringify(resolveLabels(this.options.labels)) !== JSON.stringify(this.toolbar.labels));
     this._rebuildActionsMap();
     if (toolbarNeedsRebuild) {
+      const wasHidden = this.toolbar.isHidden();
       this._cleanupToolbarListeners();
       this.toolbar.destroy();
       this.toolbar = null;
       this._createToolbar();
+      if (wasHidden)
+        this.toolbar.hide();
     }
     if (this.fileUploadInitialized) {
       this._destroyFileUpload();
@@ -7370,6 +7756,7 @@ var _OverType = class _OverType {
     if (this.toolbar) {
       this.toolbar.show();
     } else {
+      this.options.toolbar = true;
       this._createToolbar();
     }
   }
@@ -7503,6 +7890,43 @@ var _OverType = class _OverType {
     }
   }
   /**
+   * Convert a minHeight or maxHeight option to pixels. Called on every height
+   * update, so vh, vw, vmin and vmax follow the window.
+   * @private
+   * @param {string|number|null} value - Pixels as a number or numeric string, or a length in px, rem, em, vh, vw, vmin or vmax
+   * @returns {number|null} Whole pixels, or null for no limit
+   */
+  _heightLimitToPx(value) {
+    if (!value)
+      return null;
+    let pixels;
+    if (typeof value === "number") {
+      pixels = value;
+    } else {
+      const match = HEIGHT_LIMIT_PATTERN.exec(String(value));
+      if (!match) {
+        if (!warnedHeightLimits.has(value)) {
+          warnedHeightLimits.add(value);
+          console.warn(`OverType: autoResize cannot convert the height "${value}" to pixels, so it sets no limit. Use a number, or px, rem, em, vh, vw, vmin or vmax.`);
+        }
+        return null;
+      }
+      const fontSizeOf = (element) => parseFloat(window.getComputedStyle(element).fontSize) || 16;
+      const perUnit = {
+        px: () => 1,
+        rem: () => fontSizeOf(document.documentElement),
+        em: () => fontSizeOf(this.textarea),
+        vh: () => window.innerHeight / 100,
+        vw: () => window.innerWidth / 100,
+        vmin: () => Math.min(window.innerWidth, window.innerHeight) / 100,
+        vmax: () => Math.max(window.innerWidth, window.innerHeight) / 100
+      };
+      pixels = parseFloat(match[1]) * perUnit[(match[2] || "px").toLowerCase()]();
+    }
+    pixels = Math.round(pixels);
+    return Number.isFinite(pixels) && pixels > 0 ? pixels : null;
+  }
+  /**
    * Update height based on scrollHeight
    * @private
    */
@@ -7525,17 +7949,15 @@ var _OverType = class _OverType {
     wrapper.style.setProperty("height", "auto", "important");
     textarea.style.setProperty("height", "auto", "important");
     let newHeight = textarea.scrollHeight;
-    if (this.options.minHeight) {
-      const minHeight = parseInt(this.options.minHeight);
+    const minHeight = this._heightLimitToPx(this.options.minHeight);
+    if (minHeight !== null) {
       newHeight = Math.max(newHeight, minHeight);
     }
     let overflow = "hidden";
-    if (this.options.maxHeight) {
-      const maxHeight = parseInt(this.options.maxHeight);
-      if (newHeight > maxHeight) {
-        newHeight = maxHeight;
-        overflow = "auto";
-      }
+    const maxHeight = this._heightLimitToPx(this.options.maxHeight);
+    if (maxHeight !== null && newHeight > maxHeight) {
+      newHeight = maxHeight;
+      overflow = "auto";
     }
     const heightPx = newHeight + "px";
     textarea.style.setProperty("height", heightPx, "important");
@@ -7615,6 +8037,9 @@ var _OverType = class _OverType {
     _OverType._stopAutoListener();
     if (this.fileUploadInitialized) {
       this._destroyFileUpload();
+    }
+    if (this.linkPasteInitialized) {
+      this._destroyLinkPaste();
     }
     this.element.overTypeInstance = null;
     _OverType.instances.delete(this.element);
@@ -8057,6 +8482,7 @@ OverType.MarkdownParser = MarkdownParser;
 OverType.ShortcutsManager = ShortcutsManager;
 OverType.themes = { solar, cave: getTheme("cave") };
 OverType.getTheme = getTheme;
+OverType.defaultLabels = defaultLabels;
 OverType.currentTheme = solar;
 var overtype_default = OverType;
 
@@ -8078,8 +8504,10 @@ var OBSERVED_ATTRIBUTES = [
   "autofocus",
   "show-stats",
   "smart-lists",
+  "link-paste",
   "readonly",
-  "spellcheck"
+  "spellcheck",
+  "dir"
 ];
 var OverTypeEditor = class extends HTMLElement {
   constructor() {
@@ -8243,6 +8671,12 @@ var OverTypeEditor = class extends HTMLElement {
       .overtype-container {
         height: 100% !important;
       }
+
+      /* dir="auto" follows the page around the element. Without this rule the browser
+         would pick the element's direction from the first letters of its own text. */
+      :host([dir="auto"]) {
+        direction: inherit !important;
+      }
     `;
     this._styleVersion += 1;
     const versionBanner = `
@@ -8280,6 +8714,7 @@ var OverTypeEditor = class extends HTMLElement {
       autoResize: this.hasAttribute("auto-resize"),
       showStats: this.hasAttribute("show-stats"),
       smartLists: !this.hasAttribute("smart-lists") || this.getAttribute("smart-lists") !== "false",
+      linkPaste: this.getAttribute("link-paste") !== "false",
       spellcheck: this.hasAttribute("spellcheck") && this.getAttribute("spellcheck") !== "false",
       onChange: this._handleChange,
       onKeydown: this._handleKeydown,
@@ -8300,6 +8735,9 @@ var OverTypeEditor = class extends HTMLElement {
     const maxHeight = this.getAttribute("max-height");
     if (maxHeight)
       options.maxHeight = maxHeight;
+    const dir = this.getAttribute("dir");
+    if (dir)
+      options.dir = dir;
     return options;
   }
   /**
@@ -8392,6 +8830,20 @@ var OverTypeEditor = class extends HTMLElement {
         if (!!this._editor.options.smartLists === !!newSmartLists)
           return;
         this._reinitializeEditor();
+        break;
+      }
+      case "link-paste": {
+        const linkPaste = this.getAttribute("link-paste") !== "false";
+        if (this._editor.options.linkPaste === linkPaste)
+          return;
+        this._editor.reinit({ linkPaste });
+        break;
+      }
+      case "dir": {
+        const dir = this.getAttribute("dir") || "ltr";
+        if (this._editor.options.dir === dir)
+          return;
+        this._editor.reinit({ dir });
         break;
       }
       case "spellcheck":

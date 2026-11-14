@@ -54,7 +54,7 @@ console.log('🧪 Running Disable Option Tests...\n');
 
 console.log('📋 Parser');
 
-assert(MarkdownParser.resolveDisabled(['headings']).has('h2'), 'headings expands to h1-h3');
+assert(MarkdownParser.resolveDisabled(['headings']).has('h2') && MarkdownParser.resolveDisabled(['headings']).has('h6'), 'headings expands to h1-h6');
 assert(MarkdownParser.resolveDisabled(['lists']).has('tasks'), 'lists also disables tasks');
 assert(MarkdownParser.resolveDisabled(undefined).size === 0, 'missing list disables nothing');
 
