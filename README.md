@@ -1163,10 +1163,11 @@ Special thanks to:
 - [phinnaeus](https://github.com/phinnaeus) - Diagnosed missing fontFamily wiring ([#110](https://github.com/panphora/overtype/issues/110))
 - [Tan Nhu](https://github.com/tnhu) - Fixed onChange feedback loop with async syntax highlighters ([#111](https://github.com/panphora/overtype/pull/111))
 - [pscanf](https://github.com/pscanf) - Re-exported markdown-actions for custom toolbar implementations ([#105](https://github.com/panphora/overtype/issues/105), [#106](https://github.com/panphora/overtype/pull/106))
-- [riasvdv](https://github.com/riasvdv) - Contributed keyboard focus-trap fix ([#115](https://github.com/panphora/overtype/pull/115)) and toolbar accessibility following the W3C APG Toolbar pattern ([#114](https://github.com/panphora/overtype/pull/114))
+- [riasvdv](https://github.com/riasvdv) - Contributed keyboard focus-trap fix ([#115](https://github.com/panphora/overtype/pull/115)) and toolbar accessibility following the W3C APG Toolbar pattern ([#114](https://github.com/panphora/overtype/pull/114)), and proposed link pasting ([#117](https://github.com/panphora/overtype/pull/117)), decorative toolbar icons ([#118](https://github.com/panphora/overtype/pull/118)), H4 to H6 and strikethrough buttons ([#119](https://github.com/panphora/overtype/pull/119)), and the inline code and quote shortcuts ([#120](https://github.com/panphora/overtype/pull/120))
 - [gcamacho079](https://github.com/gcamacho079) - Reported the markdown editor keyboard focus trap ([#113](https://github.com/panphora/overtype/issues/113))
 - [Matt Round](https://mattround.com/) - Reported the Safari stale-glyph caret/wrap desync and supplied the original workaround ([#116](https://github.com/panphora/overtype/issues/116))
 - [maxmin-es](https://github.com/maxmin-es) - Reported and diagnosed the Web Component decoding typed escape sequences on rebuild ([#123](https://github.com/panphora/overtype/issues/123))
+- [Ron Lobo](https://github.com/ronlobo) - Proposed CSS units for autoResize heights ([#127](https://github.com/panphora/overtype/pull/127)), toolbar translation with a labels option ([#128](https://github.com/panphora/overtype/pull/128)), and right-to-left writing with a dir option, checked in Hebrew and Arabic ([#129](https://github.com/panphora/overtype/pull/129))
 
 ### TypeScript & Framework Support
 - [merlinz01](https://github.com/merlinz01) - Contributed TypeScript declaration file ([#20](https://github.com/panphora/overtype/pull/20))

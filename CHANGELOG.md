@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-11-14
+
 ### Added
 - Right-to-left writing with the new `dir` option: `'rtl'` for Hebrew, Arabic and other right-to-left languages, `'auto'` to follow the direction of the page around the editor, and `'ltr'` as the default. The container, the textarea and the preview always share one direction, so the cursor stays on the text. In preview mode, list indents, task boxes and quote bars sit on the side the text starts from, and code blocks stay left to right. It works with `reinit({ dir })`, `data-ot-dir` and `dir` on the Web Component. Arabic needs `proportional: true`, because Arabic script has no monospace fonts. On a right-to-left page, an editor that keeps the default `'ltr'` now lays out its toolbar left to right as well; set `dir: 'auto'` to follow the page, which also turns the text right to left.
 - The toolbar can be translated with the new `labels` option: the toolbar's name for screen readers, the items of the view mode menu, and the title of any button by its name, custom buttons included. Every word you leave out stays English, and a button's keyboard shortcut is still added to its title. `OverType.defaultLabels` holds the English words, and `editor.reinit({ labels })` switches language on an open editor.
